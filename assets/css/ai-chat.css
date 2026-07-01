@@ -1,0 +1,124 @@
+.ai-chat-button {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 200;
+    width: 64px;
+    height: 64px;
+    border: 0;
+    border-radius: 50%;
+    background: #c69959;
+    color: #0b0b0b;
+    cursor: pointer;
+    font-size: 28px;
+    font-weight: 900;
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+}
+
+.ai-chat {
+    position: fixed;
+    right: 24px;
+    bottom: 100px;
+    z-index: 199;
+    display: none;
+    width: 360px;
+    overflow: hidden;
+    border: 1px solid #c69959;
+    border-radius: 12px;
+    background: #0b0b0b;
+    color: #ffffff;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.ai-chat.is-open {
+    display: block;
+}
+
+.ai-chat__header {
+    padding: 14px 16px;
+    background: #c69959;
+    color: #0b0b0b;
+    font-weight: 900;
+}
+
+.ai-chat__messages {
+    display: grid;
+    gap: 10px;
+    max-height: 320px;
+    padding: 14px;
+    overflow: auto;
+}
+
+.ai-message {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #1b1b1b;
+    line-height: 1.35;
+}
+
+.ai-message--user {
+    background: #f0e8dd;
+    color: #0b0b0b;
+}
+
+.ai-chat__form,
+.ai-chat-form {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 18px 24px;
+    overflow: hidden;
+    border-top: 1px solid #242424;
+}
+
+.ai-chat__form input,
+.ai-chat-form input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 58px;
+    box-sizing: border-box;
+    border: 1px solid #3a3a3a;
+    border-radius: 8px;
+    background: #111111;
+    color: #ffffff;
+    padding: 0 10px;
+}
+
+.ai-chat__form button,
+.ai-chat-form button {
+    flex: 0 0 145px;
+    width: 145px;
+    height: 58px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 16px;
+    background: #C8A25A;
+    color: #0F0F0F;
+    cursor: pointer;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+@media (max-width: 520px) {
+    .ai-chat__form,
+    .ai-chat-form {
+        flex-direction: column;
+    }
+
+    .ai-chat__form input,
+    .ai-chat__form button,
+    .ai-chat-form input,
+    .ai-chat-form button {
+        width: 100%;
+        flex: none;
+    }
+}

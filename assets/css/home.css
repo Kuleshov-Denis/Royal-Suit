@@ -1,0 +1,458 @@
+.home-page {
+    min-width: 0;
+    background: var(--color-black);
+}
+
+.home-page .site-header {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 10;
+    width: 1440px;
+    transform: translateX(-50%);
+    background: transparent;
+}
+
+.home-page .site-header__inner {
+    width: 1264px;
+    height: 120px;
+    min-height: 120px;
+    align-items: flex-start;
+}
+
+.home-page .site-header__logo {
+    margin-top: 14px;
+}
+
+.home-page .site-header__logo-image {
+    width: 101px;
+    height: 93px;
+}
+
+.home-page .site-nav {
+    gap: 62px;
+    margin-top: 44px;
+}
+
+.home-page .site-header__auth {
+    margin-top: 44px;
+}
+
+.home-page .site-nav__link {
+    color: #ffffff;
+    font-family: var(--font-base);
+    font-size: 30px;
+    font-weight: 400;
+    line-height: 1;
+}
+
+.home-page .site-nav__link:hover,
+.home-page .site-nav__link.is-active {
+    color: var(--color-gold);
+}
+
+.home-page .site-main {
+    width: 1440px;
+    min-height: 0;
+    margin: 0 auto;
+    overflow: hidden;
+}
+
+.home-hero {
+    position: relative;
+    height: 999px;
+    overflow: hidden;
+    background:
+        radial-gradient(circle at 50% 37%, #292929 0%, #151515 36%, #0f0f0f 60%, #0b0b0b 100%);
+}
+
+.home-hero__suit {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 1440px;
+    height: 619px;
+    object-fit: cover;
+}
+
+.home-hero__content {
+    position: relative;
+    z-index: 1;
+    height: 100%;
+}
+
+.home-hero__title {
+    position: absolute;
+    top: 97px;
+    left: 31px;
+    margin: 0;
+    color: #c9a052;
+    font-family: var(--font-heading);
+    font-size: 208px;
+    font-weight: 500;
+    line-height: 0.86;
+    white-space: nowrap;
+}
+
+.home-hero__tagline {
+    position: absolute;
+    top: 314px;
+    left: 0;
+    width: 100%;
+    margin: 0;
+    color: #ffffff;
+    font-family: var(--font-base);
+    font-size: 54px;
+    font-weight: 300;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.home-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff;
+    color: #000000;
+    text-align: center;
+}
+
+.home-section-title h2 {
+    margin: 0;
+    font-family: var(--font-base);
+    font-weight: 900;
+    line-height: 0.98;
+}
+
+.home-section-title--choice {
+    height: 301px;
+}
+
+.home-section-title--choice h2 {
+    margin-top: -9px;
+    font-size: 94px;
+}
+
+.home-choice__content {
+    display: grid;
+    grid-template-columns: 720px 720px;
+    height: 599px;
+}
+
+.home-choice__image {
+    width: 720px;
+    height: 599px;
+    object-fit: cover;
+}
+
+.home-choice__text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 599px;
+    background: #0b0b0b;
+    color: #ffffff;
+    text-align: center;
+}
+
+.home-choice__text h2 {
+    margin: 32px 0 21px;
+    font-family: var(--font-base);
+    font-size: 86px;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.home-choice__text p {
+    margin: 0;
+    font-family: var(--font-base);
+    font-size: 35px;
+    font-weight: 400;
+    line-height: 1.37;
+}
+
+.home-section-title--costumes {
+    height: 301px;
+}
+
+.home-section-title--costumes h2 {
+    margin-top: -3px;
+    font-size: 96px;
+}
+
+.home-costumes__grid {
+    background: #101010;
+}
+
+.home-category {
+    display: grid;
+    grid-template-columns: 698px 12px 730px;
+    width: 1440px;
+    background: #101010;
+}
+
+.home-category--men {
+    height: 599px;
+}
+
+.home-category--women,
+.home-category--carnival {
+    height: 600px;
+}
+
+.home-category__image {
+    width: 698px;
+    height: 100%;
+    object-fit: cover;
+}
+
+.home-category__divider {
+    width: 12px;
+    height: 100%;
+    background: #c9a052;
+}
+
+.home-category__text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    background: #101010;
+    color: #ffffff;
+    text-align: center;
+}
+
+.home-category__text h3 {
+    margin: 0;
+    font-family: var(--font-base);
+    font-size: 88px;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.home-category__text p {
+    margin: 0;
+    font-family: var(--font-base);
+    font-size: 38px;
+    font-weight: 300;
+    line-height: 1.38;
+}
+
+.home-category--men .home-category__text {
+    padding-top: 89px;
+}
+
+.home-category--men .home-category__text p {
+    margin-top: 49px;
+}
+
+.home-category--women .home-category__text,
+.home-category--carnival .home-category__text {
+    padding-top: 67px;
+}
+
+.home-category--women .home-category__text p {
+    margin-top: 46px;
+}
+
+.home-category--carnival .home-category__text p {
+    margin-top: 46px;
+}
+
+.home-page .site-footer {
+    width: 1440px;
+    height: 238px;
+    margin: 0 auto;
+    background:
+        radial-gradient(circle at 50% 0%, #242424 0%, #131313 44%, #0b0b0b 100%);
+}
+
+.home-page .site-footer__inner {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    width: 1440px;
+    height: 238px;
+    min-height: 238px;
+    padding-top: 36px;
+}
+
+.home-page .site-footer__logo {
+    position: static;
+}
+
+.home-page .site-footer__logo-image {
+    width: 101px;
+    height: 93px;
+}
+
+.home-page .site-footer__socials {
+    gap: 54px;
+    margin-top: 14px;
+    font-family: var(--font-base);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1;
+}
+
+@media (max-width: 1439px) {
+    .home-page .site-header {
+        left: 0;
+        width: 100%;
+        transform: none;
+    }
+
+    .home-page .site-header__inner {
+        width: min(100% - 32px, 1264px);
+    }
+
+    .home-page .site-main,
+    .home-page .site-footer,
+    .home-page .site-footer__inner,
+    .home-category {
+        width: 100%;
+    }
+
+    .home-hero__title {
+        left: 2vw;
+        font-size: 14.4vw;
+    }
+
+    .home-hero__suit {
+        width: 100%;
+    }
+
+    .home-choice__content {
+        grid-template-columns: 50% 50%;
+    }
+
+    .home-choice__image {
+        width: 100%;
+    }
+
+    .home-category {
+        grid-template-columns: 48.5% 12px 1fr;
+    }
+
+    .home-category__image {
+        width: 100%;
+    }
+}
+
+@media (max-width: 900px) {
+    .home-page .site-header {
+        position: relative;
+    }
+
+    .home-page .site-header__inner {
+        height: auto;
+        min-height: 0;
+        align-items: center;
+        padding: 12px 0;
+    }
+
+    .home-page .site-nav {
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-top: 0;
+    }
+
+    .home-page .site-nav__link {
+        font-size: 18px;
+    }
+
+    .home-hero {
+        height: 620px;
+    }
+
+    .home-hero__title {
+        top: 28px;
+        font-size: 15vw;
+    }
+
+    .home-hero__tagline {
+        top: 150px;
+        font-size: 30px;
+    }
+
+    .home-section-title--choice,
+    .home-section-title--costumes {
+        height: 180px;
+    }
+
+    .home-section-title--choice h2,
+    .home-section-title--costumes h2 {
+        font-size: 48px;
+    }
+
+    .home-choice__content,
+    .home-category {
+        display: block;
+        height: auto;
+    }
+
+    .home-choice__image,
+    .home-choice__text,
+    .home-category__image,
+    .home-category__text {
+        width: 100%;
+        height: auto;
+    }
+
+    .home-choice__text {
+        padding: 28px 16px;
+    }
+
+    .home-choice__text h2,
+    .home-category__text h3 {
+        font-size: 48px;
+    }
+
+    .home-choice__text p,
+    .home-category__text p {
+        font-size: 24px;
+    }
+
+    .home-category__divider {
+        display: none;
+    }
+
+    .home-category--men .home-category__text,
+    .home-category--women .home-category__text,
+    .home-category--carnival .home-category__text {
+        padding: 34px 16px;
+    }
+}
+
+/* ===== final wider centered homepage fix ===== */
+.home-page .site-header,
+.home-page .site-main,
+.home-page .site-footer {
+    width: 100% !important;
+    max-width: none !important;
+}
+.home-page .site-header { left: 0 !important; transform: none !important; }
+.home-page .site-header__inner { width: min(100% - 80px, 1440px) !important; margin: 0 auto !important; }
+.home-hero { width: 100% !important; height: min(72vw, 999px) !important; min-height: 760px !important; }
+.home-hero__suit { left: 50% !important; transform: translateX(-50%) !important; width: min(100%, 1440px) !important; height: auto !important; min-height: 520px !important; object-fit: contain !important; }
+.home-hero__title {
+    left: 50% !important;
+    width: auto !important;
+    transform: translateX(-50%) !important;
+    text-align: center !important;
+    font-size: clamp(110px, 14vw, 208px) !important;
+}
+.home-hero__tagline { top: clamp(230px, 22vw, 314px) !important; font-size: clamp(34px, 4vw, 54px) !important; }
+.home-choice__content,
+.home-category { width: 100% !important; grid-template-columns: 50% 50% !important; }
+.home-choice__image { width: 100% !important; }
+.home-category { grid-template-columns: minmax(0, 49%) 12px minmax(0, 51%) !important; }
+.home-category__image { width: 100% !important; }
+@media (max-width: 900px) {
+  .home-page .site-header__inner { width: min(100% - 32px, 1440px) !important; }
+  .home-hero { min-height: 560px !important; }
+  .home-choice__content,
+  .home-category { grid-template-columns: 1fr !important; height: auto !important; }
+  .home-category__divider { display: none !important; }
+}

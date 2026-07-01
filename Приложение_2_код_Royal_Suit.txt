@@ -1,0 +1,3190 @@
+﻿
+Текст файла «about.php»
+Данный файл содержит код страницы с информацией о компании Royal Suit.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+render_layout(__DIR__ . '/views/about.php', [
+    'pageTitle' => 'О компании',
+    'activePage' => 'about',
+    'bodyClass' => 'public-page',
+]);
+
+
+
+Текст файла «addresses.php»
+Данный файл содержит код страницы управления адресами пользователя.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+require_auth();
+$user = current_user();
+
+if (is_post()) {
+    verify_csrf();
+    $title = post_string('title');
+    $city = post_string('city');
+    $street = post_string('street');
+    $house = post_string('house');
+    $apartment = post_string('apartment');
+    $comment = post_string('comment');
+
+    if ($city !== '' && $street !== '' && $house !== '') {
+        db_execute('INSERT INTO addresses (user_id, title, city, street, house, apartment, comment, is_default) VALUES (:user_id, :title, :city, :street, :house, :apartment, :comment, 0)', [
+            'user_id' => (int) $user['id'],
+            'title' => $title,
+            'city' => $city,
+            'street' => $street,
+            'house' => $house,
+            'apartment' => $apartment,
+            'comment' => $comment,
+        ]);
+        flash_set('success', 'Адрес добавлен.');
+        redirect('addresses.php');
+    }
+}
+
+$addresses = db_all('SELECT * FROM addresses WHERE user_id = :user_id ORDER BY is_default DESC, id DESC', [
+    'user_id' => (int) $user['id'],
+]);
+
+render_layout(__DIR__ . '/views/account/addresses.php', [
+    'pageTitle' => 'Адреса',
+    'bodyClass' => 'account-page',
+    'accountActive' => 'profile',
+    'addresses' => $addresses,
+]);
+
+
+
+Текст файла «admin/addresses.php»
+Данный файл содержит раздел управления адресами.
+<?php
+$entityKey = 'addresses';
+require __DIR__ . '/crud.php';
+
+
+
+Текст файла «admin/categories.php»
+Данный файл содержит раздел управления категориями.
+<?php
+$entityKey = 'categories';
+require __DIR__ . '/crud.php';
+
+
+
+Текст файла «admin/crud.php»
+Данный файл содержит универсальную логику CRUD-операций.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/_bootstrap.php';
+
+$entityKey = $entityKey ?? get_string('entity', 'users');
+$entity = admin_entity($entityKey);
+$table = $entity['table'];
+$primary = $entity['primary'] ?? 'id';
+$fields = $entity['fields'];
+$id = (int) get_string('id', '0');
+$action = get_string('action', 'list');
+$scriptName = basename((string) ($_SERVER['SCRIPT_NAME'] ?? 'crud.php'));
+$listPath = 'admin/' . $scriptName;
+
+if ($scriptName === 'crud.php') {
+    $listPath .= '?entity=' . urlencode($entityKey);
+}
+
+if (is_post()) {
+    verify_csrf();
+
+    if (post_string('_action') === 'delete') {
+        try {
+            db_execute("DELETE FROM {$table} WHERE {$primary} = :id", ['id' => (int) post_string('id')]);
+            flash_set('success', 'Запись удалена.');
+        } catch (Throwable) {
+            flash_set('error', 'Запись нельзя удалить: есть связанные данные.');
+        }
+        redirect($listPath);
+    }
+
+    $values = [];
+    foreach ($fields as $name => $meta) {
+        $value = $_POST[$name] ?? null;
+        $values[$name] = $value === '' ? null : $value;
+    }
+
+    if ($table === 'users') {
+        if ($id > 0 && empty($values['password_user'])) {
+            unset($values['password_user']);
+        } elseif ($id === 0 && empty($values['password_user'])) {
+            $values['password_user'] = password_hash('password', PASSWORD_DEFAULT);
+        } elseif (!empty($values['password_user']) && !str_starts_with((string) $values['password_user'], '$2y$') && !str_starts_with((string) $values['password_user'], '$argon')) {
+            $values['password_user'] = password_hash((string) $values['password_user'], PASSWORD_DEFAULT);
+        }
+    }
+
+    if ($id > 0) {
+        $updateNames = array_keys($values);
+        $set = implode(', ', array_map(static fn (string $name): string => "{$name} = :{$name}", $updateNames));
+        $values['id'] = $id;
+        try {
+            db_execute("UPDATE {$table} SET {$set} WHERE {$primary} = :id", $values);
+            flash_set('success', 'Запись обновлена.');
+        } catch (Throwable) {
+            flash_set('error', 'Не удалось обновить запись.');
+        }
+    } else {
+        $names = array_keys($values);
+        $columns = implode(', ', $names);
+        $placeholders = implode(', ', array_map(static fn (string $name): string => ':' . $name, $names));
+        try {
+            db_execute("INSERT INTO {$table} ({$columns}) VALUES ({$placeholders})", $values);
+            flash_set('success', 'Запись добавлена.');
+        } catch (Throwable) {
+            flash_set('error', 'Не удалось добавить запись.');
+        }
+    }
+
+    redirect($listPath);
+}
+
+$row = null;
+if ($id > 0) {
+    $row = db_one("SELECT * FROM {$table} WHERE {$primary} = :id", ['id' => $id]);
+}
+
+$rows = db_all("SELECT * FROM {$table} ORDER BY {$primary} DESC LIMIT 200");
+
+render_admin($entity['title'], __DIR__ . '/views/crud.php', [
+    'entity' => $entity,
+    'fields' => $fields,
+    'rows' => $rows,
+    'row' => $row,
+    'action' => $action,
+    'primary' => $primary,
+    'listUrl' => base_url($listPath),
+]);
+
+
+
+Текст файла «admin/crud-config.php»
+Данный файл содержит конфигурацию таблиц для административной панели.
+<?php
+declare(strict_types=1);
+
+function admin_entities(): array
+{
+    $text = 'text';
+
+    return [
+        'users' => [
+            'title' => 'Пользователи',
+            'table' => 'users',
+            'primary' => 'id_user',
+            'fields' => [
+                'first_name' => ['label' => 'Имя', 'type' => $text],
+                'last_name' => ['label' => 'Фамилия', 'type' => $text],
+                'login_user' => ['label' => 'Email', 'type' => 'email'],
+                'phone' => ['label' => 'Телефон', 'type' => $text],
+                'password_user' => ['label' => 'Пароль / хеш', 'type' => $text],
+                'role_user' => ['label' => 'Роль', 'type' => 'select', 'options' => ['Пользователь' => 'Пользователь', 'Администратор' => 'Администратор']],
+            ],
+        ],
+        'categories' => [
+            'title' => 'Категории',
+            'table' => 'categories',
+            'primary' => 'id_category',
+            'fields' => [
+                'name_category' => ['label' => 'Название', 'type' => $text],
+            ],
+        ],
+        'products' => [
+            'title' => 'Товары',
+            'table' => 'suits',
+            'primary' => 'id_suit',
+            'fields' => [
+                'name_suit' => ['label' => 'Название', 'type' => $text],
+                'description_suit' => ['label' => 'Описание', 'type' => 'textarea'],
+                'id_category' => ['label' => 'ID категории', 'type' => 'number'],
+                'price_rental' => ['label' => 'Цена аренды', 'type' => 'number'],
+                'image_suit' => ['label' => 'Изображение', 'type' => $text],
+            ],
+        ],
+        'orders' => [
+            'title' => 'Заказы',
+            'table' => 'orders',
+            'primary' => 'id_order',
+            'fields' => [
+                'id_user' => ['label' => 'ID пользователя', 'type' => 'number'],
+                'status_order' => ['label' => 'Статус', 'type' => 'select', 'options' => ['Новая' => 'Новая', 'Активный' => 'Активный', 'Выдан' => 'Выдан', 'Завершен' => 'Завершен', 'Отменен' => 'Отменен']],
+            ],
+        ],
+        'favorites' => [
+            'title' => 'Избранное',
+            'table' => 'favorites',
+            'primary' => 'id_favorite',
+            'fields' => [
+                'user_id' => ['label' => 'ID пользователя', 'type' => 'number'],
+                'product_id' => ['label' => 'ID товара', 'type' => 'number'],
+            ],
+        ],
+        'messages' => [
+            'title' => 'Сообщения',
+            'table' => 'feedback',
+            'primary' => 'id_feedback',
+            'fields' => [
+                'id_user' => ['label' => 'ID пользователя', 'type' => 'number'],
+                'username' => ['label' => 'Имя', 'type' => $text],
+                'email' => ['label' => 'Email', 'type' => 'email'],
+                'message_text' => ['label' => 'Сообщение', 'type' => 'textarea'],
+            ],
+        ],
+        'addresses' => [
+            'title' => 'Адреса',
+            'table' => 'addresses',
+            'primary' => 'id',
+            'fields' => [
+                'user_id' => ['label' => 'ID пользователя', 'type' => 'number'],
+                'title' => ['label' => 'Название', 'type' => $text],
+                'city' => ['label' => 'Город', 'type' => $text],
+                'street' => ['label' => 'Улица', 'type' => $text],
+                'house' => ['label' => 'Дом', 'type' => $text],
+                'apartment' => ['label' => 'Квартира', 'type' => $text],
+                'comment' => ['label' => 'Комментарий', 'type' => $text],
+                'is_default' => ['label' => 'Основной', 'type' => 'select', 'options' => [1 => '1', 0 => '0']],
+            ],
+        ],
+        'notifications' => [
+            'title' => 'Уведомления',
+            'table' => 'notifications',
+            'primary' => 'id',
+            'fields' => [
+                'user_id' => ['label' => 'ID пользователя', 'type' => 'number'],
+                'title' => ['label' => 'Заголовок', 'type' => $text],
+                'message' => ['label' => 'Сообщение', 'type' => 'textarea'],
+                'type' => ['label' => 'Тип', 'type' => 'select', 'options' => ['info' => 'info', 'order' => 'order', 'system' => 'system']],
+                'is_read' => ['label' => 'Прочитано', 'type' => 'select', 'options' => [1 => '1', 0 => '0']],
+            ],
+        ],
+    ];
+}
+
+function admin_entity(string $key): array
+{
+    $entities = admin_entities();
+    if (!isset($entities[$key])) {
+        http_response_code(404);
+        exit('Admin entity not found.');
+    }
+
+    return $entities[$key];
+}
+
+
+
+Текст файла «admin/favorites.php»
+Данный файл содержит раздел просмотра избранных товаров.
+<?php
+$entityKey = 'favorites';
+require __DIR__ . '/crud.php';
+
+
+
+Текст файла «admin/index.php»
+Данный файл содержит главную страницу административной панели.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/_bootstrap.php';
+
+$stats = [
+    'Пользователи' => (int) db_value('SELECT COUNT(*) FROM users'),
+    'Товары' => (int) db_value('SELECT COUNT(*) FROM suits'),
+    'Заказы' => (int) db_value('SELECT COUNT(*) FROM orders'),
+    'Сообщения' => (int) db_value('SELECT COUNT(*) FROM feedback'),
+];
+
+render_admin('Административная панель', __DIR__ . '/views/dashboard.php', [
+    'stats' => $stats,
+]);
+
+
+
+Текст файла «admin/layout.php»
+Данный файл содержит общий шаблон административной панели.
+<?php
+declare(strict_types=1);
+
+function admin_menu(): array
+{
+    return [
+        'index.php' => 'Главная',
+        'users.php' => 'Пользователи',
+        'categories.php' => 'Категории',
+        'products.php' => 'Товары',
+        'orders.php' => 'Заказы',
+        'favorites.php' => 'Избранное',
+        'messages.php' => 'Сообщения',
+        'addresses.php' => 'Адреса',
+        'notifications.php' => 'Уведомления',
+        'views.php' => 'SQL VIEW',
+        // '../index.php' => 'На сайт',
+        '../logout.php' => 'Выйти',
+    ];
+}
+
+function render_admin(string $title, string $viewPath, array $data = []): void
+{
+    extract($data, EXTR_SKIP);
+    $activeAdmin = $activeAdmin ?? basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+    ?>
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= e($title) ?> - Royal Suit Admin</title>
+    <link rel="stylesheet" href="<?= e(asset('assets/css/style.css')) ?>">
+    <link rel="stylesheet" href="<?= e(asset('assets/css/auth-modal.css')) ?>">
+</head>
+<body class="admin-page">
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <img src="<?= e(asset('assets/images/logo/logo.png')) ?>" alt="Royal Suit">
+            <nav>
+                <?php foreach (admin_menu() as $href => $label): ?>
+                    <a class="<?= basename($href) === $activeAdmin ? 'is-active' : '' ?>" href="<?= e($href) ?>"><?= e($label) ?></a>
+                <?php endforeach; ?>
+            </nav>
+        </aside>
+        <main class="admin-main">
+            <?php foreach (flash_get() as $message): ?>
+                <div class="flash-message flash-message--<?= e($message['type']) ?>"><?= e($message['message']) ?></div>
+            <?php endforeach; ?>
+            <?php require $viewPath; ?>
+        </main>
+    </div>
+    <script src="<?= e(asset('assets/js/main.js')) ?>"></script>
+    <script src="<?= e(asset('assets/js/auth-modal.js')) ?>"></script>
+</body>
+</html>
+    <?php
+}
+
+
+
+Текст файла «admin/messages.php»
+Данный файл содержит раздел просмотра сообщений обратной связи.
+<?php
+$entityKey = 'messages';
+require __DIR__ . '/crud.php';
+
+
+
+Текст файла «admin/notifications.php»
+Данный файл содержит раздел управления уведомлениями.
+<?php
+$entityKey = 'notifications';
+require __DIR__ . '/crud.php';
+
+
+
+Текст файла «admin/orders.php»
+Данный файл содержит раздел управления заказами.
+<?php
+$entityKey = 'orders';
+require __DIR__ . '/crud.php';
+
+
+
+Текст файла «admin/products.php»
+Данный файл содержит раздел управления товарами.
+<?php
+$entityKey = 'products';
+require __DIR__ . '/crud.php';
+
+
+
+Текст файла «admin/users.php»
+Данный файл содержит раздел управления пользователями.
+<?php
+$entityKey = 'users';
+require __DIR__ . '/crud.php';
+
+
+
+Текст файла «admin/views.php»
+Данный файл содержит раздел просмотра SQL-представлений.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/_bootstrap.php';
+
+$viewRows = db_all('SHOW FULL TABLES WHERE Table_type = "VIEW"');
+$viewData = [];
+
+foreach ($viewRows as $row) {
+    $viewName = array_values($row)[0];
+    $viewData[$viewName] = db_all("SELECT * FROM `{$viewName}` LIMIT 100");
+}
+
+render_admin('SQL VIEW', __DIR__ . '/views/sql-views.php', [
+    'viewData' => $viewData,
+]);
+
+
+
+Текст файла «ai-chat.php»
+Данный файл содержит серверный обработчик запросов к ИИ-консультанту.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/init.php';
+
+header('Content-Type: application/json; charset=utf-8');
+
+function royal_suit_local_ai_answer(string $message): string
+{
+    $text = mb_strtolower($message, 'UTF-8');
+
+    if (preg_match('/свад|жених|торжеств|вечер/iu', $text)) {
+        return 'Для свадьбы или торжественного вечера рекомендую чёрный смокинг или тёмно-синий деловой костюм. Они выглядят статусно, хорошо сочетаются с белой рубашкой и подходят для фото, банкета и официальной части. Для более яркого образа можно добавить золотистые аксессуары.';
+    }
+
+    if (preg_match('/женск|девуш|конференц|офис|делов/iu', $text)) {
+        return 'Для женского делового образа подойдёт чёрный строгий костюм, бежевый брючный костюм или тёмный костюм в полоску. Если нужен мягкий и светлый образ — выбирайте бежевый, если более строгий и статусный — чёрный или полоску.';
+    }
+
+    if (preg_match('/карнавал|маскарад|праздник|вечерин|костюмирован/iu', $text)) {
+        return 'Для карнавала лучше выбрать красно-чёрный карнавальный костюм, чёрно-золотой маскарадный образ или королевский камзол. Они выглядят заметно, подходят для фотосессий, шоу и тематических вечеринок.';
+    }
+
+    if (preg_match('/размер|рост|посад|подойд/iu', $text)) {
+        return 'Чтобы точнее подобрать размер, ориентируйтесь на рост, обхват груди, талию и желаемую посадку. Для классического образа костюм должен сидеть по плечам, рукав открывать край манжеты рубашки, а брюки не должны собираться складками.';
+    }
+
+    return 'Я помогу подобрать образ Royal Suit. Напишите повод, желаемый стиль, размер или рост, бюджет и дату аренды. Например: «нужен мужской костюм на свадьбу, рост 182» или «женский строгий костюм для конференции». В каталоге есть мужские, женские и карнавальные костюмы.';
+}
+
+if (!is_post()) {
+    http_response_code(405);
+    echo json_encode(['answer' => 'Метод не поддерживается.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$message = post_string('message');
+if ($message === '') {
+    echo json_encode(['answer' => 'Напишите вопрос о костюме или мероприятии.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$config = require __DIR__ . '/config/config.php';
+$apiKey = trim((string) ($config['openrouter_api_key'] ?? ''));
+$model = (string) ($config['openrouter_model'] ?? 'deepseek/deepseek-r1:free');
+$endpoint = (string) ($config['openrouter_endpoint'] ?? 'https://openrouter.ai/api/v1/chat/completions');
+
+// Если ключ не задан или OpenRouter временно недоступен, чат всё равно отвечает локально,
+// чтобы пользователь не видел ошибку на сайте.
+if ($apiKey === '' || str_contains($apiKey, 'PASTE_')) {
+    echo json_encode(['answer' => royal_suit_local_ai_answer($message)], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (!function_exists('curl_init')) {
+    echo json_encode(['answer' => royal_suit_local_ai_answer($message)], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$payload = [
+    'model' => $model,
+    'messages' => [
+        [
+            'role' => 'system',
+            'content' => 'Ты ИИ-консультант премиального сервиса аренды костюмов Royal Suit. Отвечай только на русском языке. Помогай подобрать мужской, женский или карнавальный костюм. Учитывай повод, стиль, размер, бюджет и срок аренды. Предлагай варианты из каталога: чёрный смокинг, тёмно-синий деловой костюм, серый костюм-тройка, женский чёрный строгий костюм, бежевый брючный костюм, костюм в полоску, красно-чёрный карнавальный костюм, чёрно-золотой маскарадный костюм, королевский камзол.',
+        ],
+        ['role' => 'user', 'content' => $message],
+    ],
+    'temperature' => 0.5,
+    'max_tokens' => 500,
+];
+
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+$referer = $scheme . '://' . $host . base_url('index.php');
+
+$ch = curl_init($endpoint);
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POST => true,
+    CURLOPT_HTTPHEADER => [
+        'Content-Type: application/json',
+        'Authorization: Bearer ' . $apiKey,
+        'HTTP-Referer: ' . $referer,
+        'X-Title: Royal Suit',
+        'X-OpenRouter-Title: Royal Suit',
+    ],
+    CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+    CURLOPT_TIMEOUT => 25,
+    CURLOPT_CONNECTTIMEOUT => 10,
+]);
+
+$response = curl_exec($ch);
+$error = curl_error($ch);
+$status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+
+if ($response === false || $status < 200 || $status >= 300) {
+    error_log('OpenRouter error. HTTP ' . $status . ' ' . $error . ' ' . (string) $response);
+    echo json_encode(['answer' => royal_suit_local_ai_answer($message)], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$data = json_decode((string) $response, true);
+$answer = trim((string) ($data['choices'][0]['message']['content'] ?? ''));
+
+if ($answer === '') {
+    $answer = royal_suit_local_ai_answer($message);
+}
+
+echo json_encode(['answer' => $answer], JSON_UNESCAPED_UNICODE);
+
+
+
+Текст файла «assets/css/account.css»
+Данный файл содержит стили личного кабинета.
+.account-page {
+    background: #0b0b0b;
+}
+
+.account-page .site-main {
+    width: 1440px;
+    min-height: 793px;
+    margin: 0 auto;
+    background: #ffffff;
+}
+
+.account-layout {
+    display: grid;
+    grid-template-columns: 266px 1fr;
+    min-height: 793px;
+}
+
+.account-sidebar {
+    position: relative;
+    min-height: 793px;
+    padding: 0 16px;
+    background: #0f0f0f;
+    color: #ffffff;
+}
+
+.account-sidebar__logo {
+    display: block;
+    width: 112px;
+    margin: 22px auto 20px;
+}
+
+.account-sidebar__logo img {
+    width: 112px;
+    height: 104px;
+    object-fit: contain;
+}
+
+.account-sidebar__user {
+    display: grid;
+    gap: 2px;
+    align-items: center;
+    justify-items: center;
+    width: 218px;
+    height: 43px;
+    margin: 18px auto 31px;
+    border: 1px solid #80622b;
+    border-radius: 22px;
+    background: #2b251a;
+    font-size: 13px;
+}
+
+.account-sidebar__user span {
+    color: #d7d7d7;
+    font-size: 12px;
+}
+
+.account-sidebar__nav {
+    display: grid;
+    gap: 8px;
+}
+
+.account-sidebar__nav a {
+    display: flex;
+    align-items: center;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #ffffff;
+}
+
+.account-sidebar__nav a.is-active {
+    border-color: #80622b;
+    background: #1d1d1d;
+}
+
+.account-sidebar__logout {
+    position: absolute;
+    left: 28px;
+    bottom: 117px;
+    color: #d7d7d7;
+}
+
+.account-content {
+    min-height: 793px;
+    padding: 34px 28px 54px;
+    color: #111111;
+    background: #ffffff;
+}
+
+.account-content--narrow {
+    padding-left: 200px;
+    padding-right: 294px;
+}
+
+.account-title {
+    margin: 0 0 24px;
+    color: #111111;
+    font-family: var(--font-heading);
+    font-size: 48px;
+    font-weight: 500;
+    line-height: 1;
+}
+
+.profile-grid {
+    display: grid;
+    grid-template-columns: 446px 482px;
+    gap: 8px;
+}
+
+.profile-card,
+.quick-card,
+.order-list-card,
+.favorite-card,
+.order-detail-card,
+.order-status-card {
+    border: 1px solid #e4d8c8;
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.profile-card {
+    min-height: 588px;
+    padding: 19px 21px;
+}
+
+.profile-card h2,
+.quick-card h2 {
+    margin: 0 0 16px;
+    font-size: 18px;
+    line-height: 1.1;
+}
+
+.profile-form {
+    display: grid;
+    gap: 14px;
+}
+
+.profile-form label {
+    display: grid;
+    gap: 8px;
+    color: #777777;
+    font-size: 14px;
+}
+
+.profile-form input,
+.form-input,
+.form-textarea,
+.form-select {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid #dedede;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #111111;
+    padding: 0 13px;
+}
+
+.form-textarea {
+    padding-top: 12px;
+}
+
+.profile-form button {
+    width: 108px;
+    height: 54px;
+    margin-top: 1px;
+    border: 0;
+    border-radius: 8px;
+    background: #c69959;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.05;
+}
+
+.quick-card {
+    height: 189px;
+    padding: 10px 20px;
+}
+
+.quick-card a {
+    display: flex;
+    align-items: center;
+    height: 44px;
+    border-bottom: 1px solid #e4d8c8;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.quick-card a:last-child {
+    border-bottom: 0;
+}
+
+.orders-tabs {
+    display: flex;
+    gap: 34px;
+    margin: 0 0 19px;
+    border-bottom: 1px solid #dfd6ca;
+}
+
+.orders-tabs a {
+    display: flex;
+    align-items: center;
+    min-height: 51px;
+    color: #6f6f6f;
+    font-weight: 800;
+}
+
+.orders-tabs a.is-active {
+    color: #111111;
+    border-bottom: 2px solid #c69959;
+}
+
+.orders-list {
+    display: grid;
+    gap: 16px;
+}
+
+.order-list-card {
+    display: grid;
+    grid-template-columns: 84px 1fr 130px;
+    gap: 16px;
+    min-height: 154px;
+    padding: 20px 16px;
+}
+
+.order-list-card img {
+    width: 84px;
+    height: 104px;
+    border-radius: 10px;
+    object-fit: cover;
+}
+
+.order-list-card__info h3 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    line-height: 1.1;
+}
+
+.status-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 23px;
+    border-radius: 12px;
+    background: #f0eadf;
+    color: #80622b;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.status-pill--completed {
+    background: #dff0e7;
+    color: #21843d;
+}
+
+.status-pill--cancelled {
+    background: #ededed;
+    color: #606060;
+}
+
+.order-list-card__price {
+    align-self: start;
+    justify-self: end;
+    margin-top: 25px;
+    font-size: 25px;
+    font-weight: 900;
+}
+
+.account-outline-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 372px;
+    height: 42px;
+    border: 1px solid #d6cbbb;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #111111;
+    font-weight: 800;
+}
+
+.show-more {
+    display: block;
+    margin: 17px auto 0;
+    color: #6f6f6f;
+    font-size: 18px;
+    font-weight: 800;
+    text-align: center;
+}
+
+.favorites-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 157px);
+    gap: 18px;
+}
+
+.favorite-card {
+    position: relative;
+    min-height: 392px;
+    padding: 16px 16px 14px;
+}
+
+.favorite-card img {
+    width: 123px;
+    height: 162px;
+    border-radius: 10px;
+    object-fit: cover;
+}
+
+.favorite-card .heart-button {
+    position: absolute;
+    top: 17px;
+    right: 14px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #ffffff;
+    font-size: 22px;
+}
+
+.favorite-card h3 {
+    min-height: 48px;
+    margin: 14px 0 8px;
+    font-size: 18px;
+    line-height: 1.05;
+}
+
+.favorite-card__price {
+    margin-bottom: 12px;
+    font-size: 26px;
+    font-weight: 900;
+    line-height: 1.12;
+}
+
+.favorite-card__link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 112px;
+    height: 40px;
+    border: 1px solid #d6cbbb;
+    border-radius: 8px;
+    font-weight: 800;
+}
+
+.order-detail-grid {
+    display: grid;
+    grid-template-columns: 332px 278px;
+    width: 610px;
+    min-height: 276px;
+    margin-top: 20px;
+}
+
+.order-detail-card {
+    display: grid;
+    grid-template-columns: 108px 1fr;
+    gap: 20px;
+    padding: 62px 20px;
+    border-radius: 14px 0 0 14px;
+}
+
+.order-detail-card img {
+    width: 90px;
+    height: 150px;
+    border-radius: 12px;
+    object-fit: cover;
+}
+
+.order-info-card {
+    padding: 20px;
+    border: 1px solid #e4d8c8;
+    border-radius: 14px;
+    background: #ffffff;
+}
+
+.order-info-card h2 {
+    margin: 0 0 18px;
+    font-size: 18px;
+}
+
+.order-info-row {
+    display: grid;
+    grid-template-columns: 82px 1fr;
+    gap: 4px;
+    margin-bottom: 10px;
+    color: #777777;
+}
+
+.order-info-row strong {
+    color: #111111;
+}
+
+.order-status-card {
+    width: 610px;
+    margin-top: 20px;
+    padding: 20px;
+}
+
+.order-steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0;
+    margin-top: 18px;
+}
+
+.order-step {
+    position: relative;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.order-step::before {
+    content: "";
+    display: block;
+    width: 82px;
+    height: 36px;
+    margin: 0 auto 8px;
+    border-radius: 18px;
+    background: #ffffff;
+    border: 2px solid #d0d0d0;
+}
+
+.order-step.is-done::before {
+    border-color: #c69959;
+    background: #c69959;
+}
+
+.order-actions {
+    display: flex;
+    justify-content: space-between;
+    width: 610px;
+    margin-top: 19px;
+}
+
+@media (max-width: 1439px) {
+    .account-page .site-main {
+        width: 100%;
+    }
+}
+
+@media (max-width: 900px) {
+    .account-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .account-sidebar {
+        min-height: auto;
+        padding-bottom: 20px;
+    }
+
+    .account-sidebar__logo {
+        margin-top: 12px;
+    }
+
+    .account-content,
+    .account-content--narrow {
+        padding: 24px 16px;
+    }
+
+    .profile-grid,
+    .order-detail-grid {
+        grid-template-columns: 1fr;
+        width: 100%;
+    }
+
+    .favorites-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .order-list-card {
+        grid-template-columns: 84px 1fr;
+    }
+
+    .order-list-card__price {
+        grid-column: 1 / -1;
+        justify-self: start;
+        margin-top: 0;
+    }
+}
+
+
+
+Текст файла «assets/css/admin.css»
+Данный файл содержит стили административной панели.
+.admin-page {
+    background: #111111;
+    color: #f5f5f5;
+}
+
+.admin-layout {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    min-height: 100vh;
+}
+
+.admin-sidebar {
+    padding: 24px 18px;
+    background: #0b0b0b;
+    border-right: 1px solid #2c2c2c;
+}
+
+.admin-sidebar img {
+    width: 104px;
+    height: 96px;
+    margin: 0 auto 22px;
+    object-fit: contain;
+}
+
+.admin-sidebar nav {
+    display: grid;
+    gap: 6px;
+}
+
+.admin-sidebar a {
+    padding: 12px 14px;
+    border-radius: 8px;
+    color: #f0e8dd;
+}
+
+.admin-sidebar a.is-active,
+.admin-sidebar a:hover {
+    background: #c69959;
+    color: #0b0b0b;
+}
+
+.admin-main {
+    padding: 28px;
+}
+
+.admin-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+}
+
+.admin-title {
+    margin: 0;
+    font-size: 32px;
+}
+
+.admin-card {
+    border: 1px solid #2d2d2d;
+    border-radius: 10px;
+    background: #181818;
+    overflow: hidden;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.admin-table th,
+.admin-table td {
+    padding: 12px;
+    border-bottom: 1px solid #303030;
+    text-align: left;
+    vertical-align: top;
+}
+
+.admin-table th {
+    color: #c69959;
+    font-weight: 800;
+}
+
+.admin-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.admin-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 7px;
+    background: #c69959;
+    color: #0b0b0b;
+    cursor: pointer;
+    font-weight: 800;
+}
+
+.admin-button--dark {
+    background: #2b2b2b;
+    color: #ffffff;
+}
+
+.admin-button--danger {
+    background: #7e2222;
+    color: #ffffff;
+}
+
+.admin-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    padding: 22px;
+}
+
+.admin-form label {
+    display: grid;
+    gap: 8px;
+    color: #cfcfcf;
+}
+
+.admin-form input,
+.admin-form textarea,
+.admin-form select {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid #3c3c3c;
+    border-radius: 7px;
+    background: #0f0f0f;
+    color: #ffffff;
+    padding: 0 12px;
+}
+
+.admin-form textarea {
+    min-height: 120px;
+    padding-top: 10px;
+}
+
+.admin-form .is-wide {
+    grid-column: 1 / -1;
+}
+
+.admin-dashboard {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.admin-stat {
+    padding: 22px;
+    border: 1px solid #2d2d2d;
+    border-radius: 10px;
+    background: #181818;
+}
+
+.admin-stat strong {
+    display: block;
+    color: #c69959;
+    font-size: 34px;
+}
+
+@media (max-width: 900px) {
+    .admin-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-form,
+    .admin-dashboard {
+        grid-template-columns: 1fr;
+    }
+}
+
+
+
+Текст файла «assets/css/style.css»
+Данный файл содержит основные стили пользовательской части сайта.
+@import url("./main.css");
+
+/* =========================================================
+   Royal Suit final patch: logo, catalog, contacts, about, auth
+   ========================================================= */
+:root{--rs-gold:#C8A25A;--rs-black:#0F0F0F;--rs-soft:#F5F1E6;}
+.site-nav__button,.site-login-button,button.site-nav__link{
+  appearance:none!important;-webkit-appearance:none!important;background:transparent!important;border:0!important;box-shadow:none!important;
+  padding:0!important;margin:0!important;color:inherit!important;font:inherit!important;line-height:inherit!important;cursor:pointer!important;
+}
+.site-nav__button:hover,.site-login-button:hover{color:var(--rs-gold)!important;background:transparent!important;}
+.site-header__logo-image,.site-footer__logo-image,.auth-modal__logo,.account-sidebar__logo img,.admin-brand img{object-fit:contain!important;image-rendering:auto!important;}
+.site-header__logo-image{width:92px!important;height:auto!important;max-height:92px!important;}
+.site-footer__logo-image{width:104px!important;height:auto!important;}
+.auth-modal__logo{width:150px!important;height:auto!important;}
+
+/* Home centering / width fix */
+.home-page .site-main{width:100%!important;max-width:none!important;margin:0!important;}
+.home-page .site-header{width:100%!important;left:0!important;transform:none!important;}
+.home-page .site-header__inner{width:min(100% - 80px,1440px)!important;margin:0 auto!important;}
+.home-hero{width:100%!important;min-height:920px!important;}
+.home-hero__content{width:100%!important;}
+.home-hero__title{left:50%!important;transform:translateX(-50%)!important;text-align:center!important;width:max-content!important;}
+.home-hero__tagline{left:0!important;width:100%!important;text-align:center!important;}
+.home-hero__suit{left:50%!important;transform:translateX(-50%)!important;width:1440px!important;max-width:100%!important;}
+
+/* Catalog final */
+.catalog-page .site-main{width:100%!important;max-width:none!important;background:#0b0b0b!important;}
+.catalog-shell.catalog-section{width:min(100% - 80px,1540px)!important;max-width:1540px!important;margin:0 auto!important;padding:76px 0 110px!important;background:#0b0b0b!important;}
+.catalog-title{width:min(100%,1120px)!important;margin:0 auto 36px!important;color:var(--rs-gold)!important;font-family:var(--font-heading)!important;font-size:clamp(48px,5vw,82px)!important;line-height:.96!important;text-align:center!important;}
+.catalog-filter{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;gap:14px!important;margin:0 0 46px!important;}
+.catalog-filter a{min-width:138px!important;padding:13px 22px!important;border:1px solid rgba(200,162,90,.9)!important;border-radius:999px!important;background:transparent!important;color:var(--rs-soft)!important;font-size:16px!important;font-weight:600!important;text-align:center!important;text-decoration:none!important;}
+.catalog-filter a.is-active,.catalog-filter a:hover{background:var(--rs-gold)!important;color:#0b0b0b!important;}
+.catalog-grid.products-grid,.products-grid.catalog-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:24px!important;align-items:stretch!important;}
+.catalog-card.product-card{position:relative!important;display:grid!important;grid-template-columns:46% 54%!important;min-height:390px!important;height:100%!important;overflow:hidden!important;border:1px solid rgba(200,162,90,.3)!important;border-radius:12px!important;background:linear-gradient(135deg,#151515,#090909)!important;color:var(--rs-soft)!important;box-shadow:0 26px 70px rgba(0,0,0,.38)!important;}
+.catalog-card--light.product-card{background:#f2eadf!important;color:#111!important;border-color:rgba(200,162,90,.42)!important;}
+.catalog-card__image-link{display:block!important;height:100%!important;min-height:390px!important;overflow:hidden!important;background:#101010!important;}
+.catalog-card__image{display:block!important;width:100%!important;height:100%!important;min-height:390px!important;object-fit:cover!important;object-position:center bottom!important;filter:contrast(1.04) saturate(1.04)!important;}
+.catalog-card__favorite{position:absolute!important;top:18px!important;right:18px!important;z-index:3!important;}
+.heart-button{appearance:none!important;background:transparent!important;border:0!important;display:grid!important;place-items:center!important;width:40px!important;height:40px!important;border-radius:50%!important;color:var(--rs-gold)!important;font-size:34px!important;line-height:1!important;cursor:pointer!important;}
+.catalog-card__body{display:flex!important;flex-direction:column!important;min-width:0!important;padding:38px 30px 28px!important;}
+.catalog-card__title{width:auto!important;max-width:calc(100% - 42px)!important;margin:0 0 16px!important;font-family:var(--font-heading)!important;font-size:clamp(28px,2vw,34px)!important;font-weight:700!important;line-height:1.04!important;}
+.catalog-card__price{margin:0 0 12px!important;font-size:17px!important;}
+.catalog-card__price span{color:var(--rs-gold)!important;font-size:26px!important;font-weight:700!important;}
+.catalog-card__features{margin:0 0 22px!important;padding:0!important;list-style:none!important;font-size:16px!important;line-height:1.42!important;}
+.catalog-card__features li{margin:0 0 3px!important;}
+.catalog-card__features li::before{content:'•';margin-right:8px;color:var(--rs-gold);}
+.catalog-card__body form:last-child{margin-top:auto!important;}
+.catalog-card__button{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:190px!important;height:48px!important;margin-top:auto!important;border:0!important;border-radius:7px!important;background:var(--rs-gold)!important;color:#0b0b0b!important;font-size:16px!important;font-weight:600!important;cursor:pointer!important;}
+.catalog-card__button:hover{background:#d8b56f!important;}
+.catalog-empty{border-color:rgba(200,162,90,.35)!important;background:#111!important;color:var(--rs-soft)!important;}
+@media(max-width:1180px){.catalog-grid.products-grid,.products-grid.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.catalog-shell.catalog-section{width:min(100% - 44px,1540px)!important}}
+@media(max-width:680px){.catalog-grid.products-grid,.products-grid.catalog-grid{grid-template-columns:1fr!important}.catalog-card.product-card{grid-template-columns:1fr!important}.catalog-card__image-link,.catalog-card__image{min-height:360px!important}.catalog-title{font-size:42px!important}.catalog-card__body{padding:28px 24px 24px!important}}
+
+/* Contacts final: no form, no RS pins */
+.contacts-luxe-page{width:min(100% - 72px,1400px)!important;margin:0 auto!important;padding:84px 0 110px!important;}
+.contacts-premium-new{display:grid!important;grid-template-columns:minmax(0,1.25fr) minmax(380px,.75fr)!important;overflow:hidden!important;border:1px solid rgba(200,162,90,.32)!important;border-radius:28px!important;background:#111!important;box-shadow:0 30px 90px rgba(0,0,0,.4)!important;}
+.contacts-map-photo{position:relative!important;min-height:640px!important;overflow:hidden!important;background:#111!important;}
+.contacts-map-photo img{width:100%!important;height:100%!important;object-fit:cover!important;display:block!important;filter:contrast(1.05) brightness(.88) saturate(.9)!important;}
+.contacts-map-photo__badge{position:absolute!important;left:38px!important;bottom:38px!important;max-width:360px!important;padding:18px 22px!important;border:1px solid rgba(200,162,90,.42)!important;border-radius:16px!important;background:rgba(15,15,15,.78)!important;backdrop-filter:blur(8px)!important;color:var(--rs-soft)!important;}
+.contacts-map-photo__badge span{display:block!important;color:var(--rs-gold)!important;font-family:var(--font-heading)!important;font-size:30px!important;line-height:1!important;}
+.contacts-map-photo__badge strong{display:block!important;margin-top:8px!important;font-size:15px!important;line-height:1.5!important;}
+.contacts-info-card{display:flex!important;flex-direction:column!important;justify-content:center!important;padding:54px 48px!important;background:#f5f1e6!important;color:#101010!important;}
+.contacts-info-card__label{display:inline-flex!important;align-items:center!important;gap:10px!important;margin-bottom:18px!important;color:#7f5e25!important;font-size:13px!important;font-weight:800!important;letter-spacing:.2em!important;text-transform:uppercase!important;}
+.contacts-info-card__label::before{content:'';width:8px;height:8px;border-radius:50%;background:#101010;}
+.contacts-info-card h2{margin:0 0 16px!important;font-family:var(--font-heading)!important;font-size:clamp(46px,5vw,72px)!important;line-height:.95!important;}
+.contacts-info-card p{margin:0 0 28px!important;color:#333!important;font-size:18px!important;line-height:1.6!important;}
+.contacts-list-new{display:grid!important;gap:0!important;margin:0!important;padding:0!important;}
+.contacts-list-new div{display:grid!important;grid-template-columns:120px 1fr!important;gap:18px!important;padding:18px 0!important;border-top:1px solid rgba(0,0,0,.12)!important;}
+.contacts-list-new dt{color:#7f5e25!important;font-weight:800!important;}
+.contacts-list-new dd{margin:0!important;color:#111!important;line-height:1.45!important;}
+.contacts-list-new a{color:#111!important;text-decoration:none!important;}
+.contact-form,.contact-form--luxe{display:none!important;}
+@media(max-width:980px){.contacts-luxe-page{width:min(100% - 28px,1400px)!important}.contacts-premium-new{grid-template-columns:1fr!important}.contacts-map-photo{min-height:420px!important}.contacts-list-new div{grid-template-columns:1fr!important;gap:6px!important}}
+
+/* About final: one premium brand image, no costume arrows */
+.about-luxe-page{width:min(100% - 72px,1400px)!important;margin:0 auto!important;padding:84px 0 110px!important;}
+.about-brand-block{display:grid!important;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr)!important;overflow:hidden!important;border:1px solid rgba(200,162,90,.32)!important;border-radius:28px!important;background:#111!important;box-shadow:0 30px 90px rgba(0,0,0,.4)!important;}
+.about-brand-block__visual{min-height:660px!important;background:#0f0f0f!important;overflow:hidden!important;}
+.about-brand-block__visual img{width:100%!important;height:100%!important;object-fit:cover!important;object-position:center!important;display:block!important;filter:contrast(1.05) brightness(.94)!important;}
+.about-brand-block__content{display:flex!important;flex-direction:column!important;justify-content:center!important;padding:64px!important;color:var(--rs-soft)!important;}
+.about-brand-block__content span{color:var(--rs-gold)!important;font-size:13px!important;font-weight:800!important;letter-spacing:.22em!important;text-transform:uppercase!important;}
+.about-brand-block__content h2{margin:18px 0 26px!important;font-family:var(--font-heading)!important;font-size:clamp(44px,4.6vw,72px)!important;line-height:.98!important;color:#fff!important;}
+.about-brand-block__content p{margin:0 0 18px!important;color:rgba(245,241,230,.76)!important;font-size:20px!important;line-height:1.6!important;}
+.about-benefits-new{display:grid!important;grid-template-columns:repeat(4,1fr)!important;gap:18px!important;margin-top:28px!important;}
+.about-benefits-new article{padding:28px!important;border:1px solid rgba(200,162,90,.28)!important;border-radius:20px!important;background:linear-gradient(135deg,#151515,#0b0b0b)!important;color:var(--rs-soft)!important;}
+.about-benefits-new b{color:var(--rs-gold)!important;font-family:var(--font-heading)!important;font-size:34px!important;}
+.about-benefits-new h3{margin:18px 0 12px!important;color:#fff!important;font-size:22px!important;line-height:1.18!important;}
+.about-benefits-new p{margin:0!important;color:rgba(245,241,230,.72)!important;line-height:1.55!important;}
+.about-stats-new{display:grid!important;grid-template-columns:repeat(4,1fr)!important;gap:18px!important;margin-top:18px!important;}
+.about-stats-new div{padding:28px!important;border:1px solid rgba(200,162,90,.28)!important;border-radius:20px!important;background:#f5f1e6!important;text-align:center!important;color:#111!important;}
+.about-stats-new strong{display:block!important;color:#a36f2f!important;font-family:var(--font-heading)!important;font-size:52px!important;line-height:1!important;}
+.about-stats-new span{display:block!important;margin-top:8px!important;font-weight:600!important;}
+.about-feature-card__mini,.about-feature-card__arrow{display:none!important;}
+@media(max-width:980px){.about-luxe-page{width:min(100% - 28px,1400px)!important}.about-brand-block{grid-template-columns:1fr!important}.about-brand-block__visual{min-height:480px!important}.about-brand-block__content{padding:40px 28px!important}.about-benefits-new,.about-stats-new{grid-template-columns:1fr!important}}
+
+/* Auth button and modal polish */
+.auth-modal__submit,.button,.btn-primary{appearance:none!important;border:0!important;background:var(--rs-gold)!important;color:#0f0f0f!important;border-radius:999px!important;box-shadow:none!important;}
+.auth-modal__submit:hover,.button:hover,.btn-primary:hover{background:#d8b56f!important;}
+.auth-modal__close{appearance:none!important;}
+
+/* =========================================================
+   Account/header stability patch
+   ========================================================= */
+.site-header__inner{
+  width:min(100% - 72px, 1680px) !important;
+  display:grid !important;
+  grid-template-columns:150px minmax(0,1fr) auto !important;
+  align-items:center !important;
+  gap:34px !important;
+  min-height:116px !important;
+}
+.site-nav{
+  display:flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  gap:clamp(28px,4.2vw,78px) !important;
+  white-space:nowrap !important;
+}
+.site-nav__link,
+.site-header .site-login-button,
+.site-header button.site-nav__button,
+.site-header button[data-auth-open],
+.site-header__auth > button{
+  font-size:clamp(22px,2vw,34px) !important;
+  line-height:1.1 !important;
+  white-space:nowrap !important;
+}
+.site-header__auth{min-width:max-content !important;}
+.site-header__logo-image{width:108px !important;max-height:108px !important;}
+
+.account-page{
+  background:#0b0b0b !important;
+}
+.account-page .site-main{
+  width:100% !important;
+  max-width:none !important;
+  margin:0 !important;
+  padding:0 !important;
+  background:#f8f5ef !important;
+}
+.account-layout{
+  width:min(100%, 1440px) !important;
+  min-height:760px !important;
+  margin:0 auto !important;
+  display:grid !important;
+  grid-template-columns:250px minmax(0,1fr) !important;
+  background:#fff !important;
+  box-shadow:0 18px 50px rgba(0,0,0,.18) !important;
+}
+.account-sidebar{
+  display:flex !important;
+  flex-direction:column !important;
+  min-height:760px !important;
+  padding:22px 18px !important;
+  background:#0f0f0f !important;
+  color:#fff !important;
+}
+.account-sidebar__logo{
+  display:block !important;
+  width:112px !important;
+  margin:0 auto 22px !important;
+}
+.account-sidebar__logo img{
+  width:112px !important;
+  height:auto !important;
+  object-fit:contain !important;
+}
+.account-sidebar__user{
+  width:100% !important;
+  min-height:58px !important;
+  height:auto !important;
+  margin:0 0 28px !important;
+  padding:10px 12px !important;
+  display:grid !important;
+  justify-items:start !important;
+  align-items:center !important;
+  border:1px solid rgba(200,162,90,.35) !important;
+  border-radius:14px !important;
+  background:#191919 !important;
+  overflow:hidden !important;
+}
+.account-sidebar__user strong,
+.account-sidebar__user span{
+  max-width:100% !important;
+  overflow:hidden !important;
+  text-overflow:ellipsis !important;
+  white-space:nowrap !important;
+}
+.account-sidebar__nav{
+  display:grid !important;
+  gap:10px !important;
+}
+.account-sidebar__nav a{
+  height:46px !important;
+  padding:0 14px !important;
+  display:flex !important;
+  align-items:center !important;
+  border-radius:12px !important;
+  color:#fff !important;
+  font-size:16px !important;
+  text-decoration:none !important;
+}
+.account-sidebar__nav a:hover,
+.account-sidebar__nav a.is-active{
+  border-color:rgba(200,162,90,.45) !important;
+  background:#24211b !important;
+  color:#c8a25a !important;
+}
+.account-sidebar__logout{
+  position:static !important;
+  margin-top:auto !important;
+  padding:12px 14px !important;
+  color:#d7d7d7 !important;
+}
+.account-content,
+.account-content--narrow{
+  min-height:760px !important;
+  padding:52px 58px 72px !important;
+  background:#fff !important;
+  color:#111 !important;
+}
+.account-title{
+  margin:0 0 32px !important;
+  font-family:var(--font-heading) !important;
+  font-size:clamp(52px,5vw,76px) !important;
+  line-height:.96 !important;
+  font-weight:500 !important;
+}
+.profile-grid{
+  display:grid !important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.08fr) !important;
+  gap:24px !important;
+}
+.profile-card,.quick-card,.order-list-card,.favorite-card,.order-detail-card,.order-status-card,.order-info-card{
+  border:1px solid #e1d4c2 !important;
+  border-radius:18px !important;
+  background:#fff !important;
+}
+.profile-card{
+  min-height:0 !important;
+  padding:30px 32px !important;
+}
+.profile-card h2,.quick-card h2{
+  margin:0 0 24px !important;
+  font-size:28px !important;
+  line-height:1.05 !important;
+  font-weight:800 !important;
+}
+.profile-form{gap:20px !important;}
+.profile-form label{gap:9px !important;font-size:16px !important;color:#686868 !important;}
+.profile-form input,.form-input,.form-select,.form-textarea{
+  min-height:56px !important;
+  border:1px solid #d9d9d9 !important;
+  border-radius:12px !important;
+  padding:0 18px !important;
+  font-size:18px !important;
+}
+.profile-form button{
+  width:auto !important;
+  min-width:168px !important;
+  height:58px !important;
+  margin-top:4px !important;
+  padding:0 20px !important;
+  border-radius:12px !important;
+  background:#c8a25a !important;
+  color:#111 !important;
+  font-size:16px !important;
+  font-weight:800 !important;
+}
+.quick-card{
+  height:auto !important;
+  min-height:210px !important;
+  padding:30px 32px !important;
+}
+.quick-card a{
+  height:54px !important;
+  font-size:22px !important;
+  color:#111 !important;
+  text-decoration:none !important;
+}
+.orders-tabs{
+  gap:42px !important;
+  margin-bottom:28px !important;
+}
+.orders-tabs a{
+  min-height:56px !important;
+  font-size:20px !important;
+  color:#6b6b6b !important;
+  text-decoration:none !important;
+}
+.orders-tabs a.is-active{color:#111 !important;border-color:#c8a25a !important;}
+.orders-list{gap:22px !important;}
+.order-list-card{
+  display:grid !important;
+  grid-template-columns:130px minmax(0,1fr) 170px !important;
+  gap:26px !important;
+  align-items:center !important;
+  min-height:210px !important;
+  padding:24px 28px !important;
+}
+.order-list-card img{
+  width:120px !important;
+  height:150px !important;
+  border-radius:12px !important;
+  object-fit:cover !important;
+  object-position:center top !important;
+}
+.order-list-card__info h3{
+  margin:0 0 10px !important;
+  font-size:26px !important;
+  line-height:1.05 !important;
+}
+.order-list-card__info strong{font-size:21px !important;}
+.order-list-card__info span{font-size:18px !important;line-height:1.35 !important;}
+.order-list-card__price{
+  align-self:start !important;
+  justify-self:end !important;
+  margin-top:34px !important;
+  font-size:34px !important;
+}
+.status-pill{
+  width:100% !important;
+  max-width:520px !important;
+  height:32px !important;
+  margin:12px 0 0 !important;
+  font-size:16px !important;
+}
+.account-outline-button{
+  width:min(100%,520px) !important;
+  height:54px !important;
+  margin-top:0 !important;
+  font-size:20px !important;
+  text-decoration:none !important;
+}
+.favorites-grid{
+  display:grid !important;
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:22px !important;
+}
+.favorite-card{min-height:420px !important; padding:18px !important;}
+.favorite-card img{width:100% !important; height:220px !important; object-fit:cover !important;}
+
+@media(max-width:1200px){
+  .site-header__inner{grid-template-columns:120px 1fr !important;gap:18px !important;}
+  .site-header__auth{grid-column:2 !important;justify-self:center !important;}
+  .site-nav{gap:22px !important;flex-wrap:wrap !important;}
+  .account-layout{grid-template-columns:220px minmax(0,1fr) !important;}
+  .account-content,.account-content--narrow{padding:38px 28px 52px !important;}
+  .profile-grid{grid-template-columns:1fr !important;}
+  .order-list-card{grid-template-columns:120px 1fr !important;}
+  .order-list-card__price{grid-column:2 !important;justify-self:start !important;margin-top:0 !important;}
+}
+@media(max-width:760px){
+  .site-header__inner{width:min(100% - 24px, 100%) !important;grid-template-columns:1fr !important;}
+  .site-nav__link,.site-header .site-login-button,.site-header button.site-nav__button,.site-header button[data-auth-open],.site-header__auth > button{font-size:18px !important;}
+  .account-layout{grid-template-columns:1fr !important;}
+  .account-sidebar{min-height:auto !important;}
+  .account-content,.account-content--narrow{padding:30px 18px 44px !important;}
+  .order-list-card{grid-template-columns:92px 1fr !important;padding:18px !important;}
+  .order-list-card img{width:88px !important;height:112px !important;}
+  .favorites-grid{grid-template-columns:1fr !important;}
+}
+
+
+
+Текст файла «assets/js/ai-chat.js»
+Данный файл содержит клиентскую логику ИИ-консультанта.
+(function (document) {
+    "use strict";
+
+    var button = document.querySelector("[data-ai-chat-toggle]");
+    var panel = document.querySelector("[data-ai-chat-panel]");
+    var form = document.querySelector("[data-ai-chat-form]");
+    var input = document.querySelector("[data-ai-chat-input]");
+    var messages = document.querySelector("[data-ai-chat-messages]");
+
+    if (!button || !panel || !form || !input || !messages) {
+        return;
+    }
+
+    function appendMessage(text, type) {
+        var node = document.createElement("div");
+        node.className = "ai-message" + (type === "user" ? " ai-message--user" : "");
+        node.textContent = text;
+        messages.appendChild(node);
+        messages.scrollTop = messages.scrollHeight;
+    }
+
+    button.addEventListener("click", function () {
+        panel.classList.toggle("is-open");
+    });
+
+    form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var text = input.value.trim();
+        if (!text) {
+            return;
+        }
+
+        appendMessage(text, "user");
+        input.value = "";
+
+        var body = new FormData();
+        body.append("message", text);
+
+        window.RoyalSuitApi.request(panel.getAttribute("data-ai-chat-endpoint") || "ai-chat.php", {
+            method: "POST",
+            body: body
+        })
+            .then(function (response) {
+                return response.json();
+            })
+            .then(function (data) {
+                appendMessage(data.answer || "Не удалось получить ответ.", "bot");
+            })
+            .catch(function () {
+                appendMessage("Сервис временно недоступен.", "bot");
+            });
+    });
+})(document);
+
+
+
+Текст файла «assets/js/main.js»
+Данный файл содержит основные JavaScript-функции сайта.
+(function (document) {
+    "use strict";
+
+    document.documentElement.classList.add("js");
+})(document);
+
+
+
+Текст файла «book.php»
+Данный файл содержит код оформления бронирования костюма.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/init.php';
+
+require_auth();
+verify_csrf();
+
+$productId = (int) post_string('product_id', '0');
+$product = get_product($productId);
+
+if (!$product) {
+    flash_set('error', 'Товар не найден.');
+    redirect('catalog.php');
+}
+
+// В пользовательской БД из темы УП изначально может быть только 3 костюма.
+// Если пользователь бронирует демонстрационную карточку каталога, аккуратно создаём
+// соответствующую запись в таблицах suits/suit_sizes перед оформлением заказа.
+ensure_suit_exists($productId);
+
+$user = current_user();
+$rentStart = date('Y-m-d', strtotime('+1 day'));
+$rentEnd = date('Y-m-d', strtotime('+3 day'));
+
+try {
+    $pdo = get_pdo();
+    $pdo->beginTransaction();
+
+    db_execute('INSERT INTO orders (id_user, status_order) VALUES (:id_user, :status_order)', [
+        'id_user' => (int) $user['id'],
+        'status_order' => 'Новая',
+    ]);
+    $orderId = (int) db_insert_id();
+
+    db_execute('INSERT INTO order_details (id_order, id_suit, start_date, end_date) VALUES (:id_order, :id_suit, :start_date, :end_date)', [
+        'id_order' => $orderId,
+        'id_suit' => $productId,
+        'start_date' => $rentStart,
+        'end_date' => $rentEnd,
+    ]);
+
+    $pdo->commit();
+    flash_set('success', 'Заказ создан. Статус: ожидает подтверждения.');
+    redirect('order.php?id=' . $orderId);
+} catch (Throwable) {
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    flash_set('error', 'Не удалось создать заказ. Проверьте подключение к базе данных.');
+    redirect('catalog.php');
+}
+
+
+
+Текст файла «catalog.php»
+Данный файл содержит код страницы каталога костюмов.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+$category = get_string('category', 'all');
+$products = get_products($category);
+$categories = get_categories();
+$favoriteIds = get_user_favorite_ids();
+
+render_layout(__DIR__ . '/views/catalog.php', [
+    'pageTitle' => 'Каталог Royal Suit',
+    'activePage' => 'catalog',
+    'bodyClass' => 'catalog-page',
+    'products' => $products,
+    'categories' => $categories,
+    'category' => $category,
+    'favoriteIds' => $favoriteIds,
+    'databaseNotice' => database_notice(),
+]);
+
+
+
+Текст файла «config/config.php»
+Данный файл содержит основные настройки веб-приложения, включая параметры внешнего API.
+<?php
+declare(strict_types=1);
+
+return [
+    'openrouter_api_key' => 'PASTE_OPENROUTER_API_KEY_HERE',
+    'openrouter_model' => 'deepseek/deepseek-r1:free',
+    'openrouter_endpoint' => 'https://openrouter.ai/api/v1/chat/completions',
+];
+
+
+
+Текст файла «config/database.php»
+Данный файл содержит параметры подключения к базе данных MySQL.
+<?php
+declare(strict_types=1);
+
+return [
+    'driver' => 'mysql',
+    'host' => 'localhost',
+    'port' => 3308,
+    // Если база данных называется иначе, измените значение ниже.
+    'database' => 'royal_suit',
+    'username' => 'root',
+    'password' => '',
+    'charset' => 'utf8mb4',
+    'options' => [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ],
+];
+
+
+
+Текст файла «contacts.php»
+Данный файл содержит код страницы контактов.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+$errors = [];
+
+if (is_post()) {
+    verify_csrf();
+    $name = post_string('name');
+    $email = post_string('email');
+    $phone = post_string('phone');
+    $message = post_string('message');
+
+    if ($name === '') {
+        $errors[] = 'Укажите имя.';
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Укажите корректную почту.';
+    }
+    if ($message === '') {
+        $errors[] = 'Введите сообщение.';
+    }
+
+    if (!$errors) {
+        db_execute('INSERT INTO feedback (id_user, username, email, message_text) VALUES (:id_user, :username, :email, :message)', [
+            'id_user' => (int) (current_user()['id'] ?? 0) ?: null,
+            'username' => $name,
+            'email' => $email,
+            'message' => $message,
+        ]);
+        flash_set('success', 'Сообщение отправлено.');
+        redirect('contacts.php');
+    }
+}
+
+render_layout(__DIR__ . '/views/contacts.php', [
+    'pageTitle' => 'Контакты',
+    'activePage' => 'contacts',
+    'bodyClass' => 'public-page',
+    'errors' => $errors,
+]);
+
+
+
+Текст файла «database/royal_suit.sql»
+Данный файл содержит SQL-код базы данных веб-приложения.
+-- phpMyAdmin SQL Dump
+-- version 5.2.1
+-- https://www.phpmyadmin.net/
+--
+-- Хост: 127.0.0.1:3308
+-- Время создания: Июн 28 2026 г., 16:14
+-- Версия сервера: 10.4.32-MariaDB
+-- Версия PHP: 8.2.12
+
+SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
+START TRANSACTION;
+SET time_zone = "+00:00";
+
+
+/*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
+/*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;
+/*!40101 SET @OLD_COLLATION_CONNECTION=@@COLLATION_CONNECTION */;
+/*!40101 SET NAMES utf8mb4 */;
+
+--
+-- База данных: `royal_suit`
+--
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `addresses`
+--
+
+CREATE TABLE `addresses` (
+  `id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `title` varchar(120) DEFAULT NULL,
+  `city` varchar(120) NOT NULL,
+  `street` varchar(190) NOT NULL,
+  `house` varchar(40) NOT NULL,
+  `apartment` varchar(40) DEFAULT NULL,
+  `comment` varchar(255) DEFAULT NULL,
+  `is_default` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` datetime DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `categories`
+--
+
+CREATE TABLE `categories` (
+  `id_category` int(11) NOT NULL,
+  `name_category` varchar(50) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Дамп данных таблицы `categories`
+--
+
+INSERT INTO `categories` (`id_category`, `name_category`) VALUES
+(1, 'Мужские костюмы'),
+(2, 'Женские костюмы'),
+(3, 'Карнавальные костюмы');
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `favorites`
+--
+
+CREATE TABLE `favorites` (
+  `id_favorite` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `product_id` int(11) NOT NULL,
+  `created_at` datetime DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `feedback`
+--
+
+CREATE TABLE `feedback` (
+  `id_feedback` int(11) NOT NULL,
+  `id_user` int(11) DEFAULT NULL,
+  `username` varchar(50) NOT NULL,
+  `email` varchar(100) NOT NULL,
+  `message_text` text NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Дамп данных таблицы `feedback`
+--
+
+INSERT INTO `feedback` (`id_feedback`, `id_user`, `username`, `email`, `message_text`) VALUES
+(1, 2, 'Дмитрий', 'kuleshov@mail.ru', 'Нужна примерка.'),
+(2, NULL, 'Анна', 'anna@list.ru', 'Есть исторические костюмы?'),
+(3, 3, 'Артур', 'gerlach@gmail.com', 'Все отлично!');
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `notifications`
+--
+
+CREATE TABLE `notifications` (
+  `id` int(11) NOT NULL,
+  `user_id` int(11) DEFAULT NULL,
+  `title` varchar(190) NOT NULL,
+  `message` text NOT NULL,
+  `type` varchar(40) NOT NULL DEFAULT 'info',
+  `is_read` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` datetime DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `orders`
+--
+
+CREATE TABLE `orders` (
+  `id_order` int(11) NOT NULL,
+  `id_user` int(11) NOT NULL,
+  `created_at` datetime DEFAULT current_timestamp(),
+  `status_order` varchar(20) NOT NULL DEFAULT 'Новая'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Дамп данных таблицы `orders`
+--
+
+INSERT INTO `orders` (`id_order`, `id_user`, `created_at`, `status_order`) VALUES
+(1, 2, '2026-06-14 17:10:19', 'В обработке'),
+(2, 3, '2026-06-14 17:10:19', 'Новая'),
+(3, 2, '2026-06-14 17:10:19', 'Завершена');
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `order_details`
+--
+
+CREATE TABLE `order_details` (
+  `id_detail` int(11) NOT NULL,
+  `id_order` int(11) NOT NULL,
+  `id_suit` int(11) NOT NULL,
+  `start_date` date NOT NULL,
+  `end_date` date NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Дамп данных таблицы `order_details`
+--
+
+INSERT INTO `order_details` (`id_detail`, `id_order`, `id_suit`, `start_date`, `end_date`) VALUES
+(1, 1, 1, '2026-06-15', '2026-06-17'),
+(2, 2, 2, '2026-06-20', '2026-06-22'),
+(3, 3, 3, '2026-06-01', '2026-06-02');
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `suits`
+--
+
+CREATE TABLE `suits` (
+  `id_suit` int(11) NOT NULL,
+  `name_suit` varchar(100) NOT NULL,
+  `description_suit` text DEFAULT NULL,
+  `id_category` int(11) NOT NULL,
+  `price_rental` decimal(10,2) NOT NULL,
+  `image_suit` varchar(255) DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Дамп данных таблицы `suits`
+--
+
+INSERT INTO `suits` (`id_suit`, `name_suit`, `description_suit`, `id_category`, `price_rental`, `image_suit`) VALUES
+(1, 'Премиальный Смокинг', 'Классический черный смокинг.', 1, 7500.00, 'smoking.jpg'),
+(2, 'Вечернее Платье \"Роял\"', 'Изящное бархатное платье.', 2, 9000.00, 'royal_dress.jpg'),
+(3, 'Костюм Графа Дракулы', 'Тематический наряд.', 3, 4500.00, 'dracula.jpg');
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `suit_sizes`
+--
+
+CREATE TABLE `suit_sizes` (
+  `id_size` int(11) NOT NULL,
+  `id_suit` int(11) NOT NULL,
+  `size_value` varchar(10) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Дамп данных таблицы `suit_sizes`
+--
+
+INSERT INTO `suit_sizes` (`id_size`, `id_suit`, `size_value`) VALUES
+(1, 1, '50'),
+(2, 1, '52'),
+(3, 2, 'S'),
+(4, 2, 'M'),
+(5, 3, 'L');
+
+-- --------------------------------------------------------
+
+--
+-- Структура таблицы `users`
+--
+
+CREATE TABLE `users` (
+  `id_user` int(11) NOT NULL,
+  `first_name` varchar(100) DEFAULT NULL,
+  `last_name` varchar(100) DEFAULT NULL,
+  `login_user` varchar(50) NOT NULL,
+  `phone` varchar(40) DEFAULT NULL,
+  `password_user` varchar(255) NOT NULL,
+  `role_user` varchar(20) NOT NULL DEFAULT 'Пользователь'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Дамп данных таблицы `users`
+--
+
+INSERT INTO `users` (`id_user`, `first_name`, `last_name`, `login_user`, `phone`, `password_user`, `role_user`) VALUES
+(1, 'admin', NULL, 'admin@royalsuit.ru', NULL, '$2y$10$hxfbHBicwooz8BHfwExsrOVdESpBSHUUnp/kPy7VhSKa4RHNBIZti', 'Администратор'),
+(2, 'kuleshov', NULL, 'kuleshov@mail.ru', NULL, '$2y$10$z1ck1VO7oj2khZr8RIqQIeGufLhKabjCDXYPn7YvfAF4U9p9G9wpi', 'Пользователь'),
+(3, 'gerlach', NULL, 'gerlach@gmail.com', NULL, 'user2', 'Пользователь');
+
+-- --------------------------------------------------------
+
+--
+-- Дублирующая структура для представления `view_active_orders`
+-- (См. Ниже фактическое представление)
+--
+CREATE TABLE `view_active_orders` (
+`id_order` int(11)
+,`login_user` varchar(50)
+,`created_at` datetime
+,`status_order` varchar(20)
+);
+
+-- --------------------------------------------------------
+
+--
+-- Дублирующая структура для представления `view_catalog_details`
+-- (См. Ниже фактическое представление)
+--
+CREATE TABLE `view_catalog_details` (
+`id_suit` int(11)
+,`name_suit` varchar(100)
+,`name_category` varchar(50)
+,`price_rental` decimal(10,2)
+,`description_suit` text
+);
+
+-- --------------------------------------------------------
+
+--
+-- Дублирующая структура для представления `view_category_stats`
+-- (См. Ниже фактическое представление)
+--
+CREATE TABLE `view_category_stats` (
+`name_category` varchar(50)
+,`total_suits` bigint(21)
+);
+
+-- --------------------------------------------------------
+
+--
+-- Дублирующая структура для представления `view_registered_feedback`
+-- (См. Ниже фактическое представление)
+--
+CREATE TABLE `view_registered_feedback` (
+`id_feedback` int(11)
+,`login_user` varchar(50)
+,`username` varchar(50)
+,`email` varchar(100)
+,`message_text` text
+);
+
+-- --------------------------------------------------------
+
+--
+-- Дублирующая структура для представления `view_rental_report`
+-- (См. Ниже фактическое представление)
+--
+CREATE TABLE `view_rental_report` (
+`id_detail` int(11)
+,`login_user` varchar(50)
+,`name_suit` varchar(100)
+,`start_date` date
+,`end_date` date
+,`price_rental` decimal(10,2)
+);
+
+-- --------------------------------------------------------
+
+--
+-- Структура для представления `view_active_orders`
+--
+DROP TABLE IF EXISTS `view_active_orders`;
+
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_active_orders`  AS SELECT `o`.`id_order` AS `id_order`, `u`.`login_user` AS `login_user`, `o`.`created_at` AS `created_at`, `o`.`status_order` AS `status_order` FROM (`orders` `o` join `users` `u` on(`o`.`id_user` = `u`.`id_user`)) WHERE `o`.`status_order` <> 'Завершена' ;
+
+-- --------------------------------------------------------
+
+--
+-- Структура для представления `view_catalog_details`
+--
+DROP TABLE IF EXISTS `view_catalog_details`;
+
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_catalog_details`  AS SELECT `s`.`id_suit` AS `id_suit`, `s`.`name_suit` AS `name_suit`, `c`.`name_category` AS `name_category`, `s`.`price_rental` AS `price_rental`, `s`.`description_suit` AS `description_suit` FROM (`suits` `s` join `categories` `c` on(`s`.`id_category` = `c`.`id_category`)) ;
+
+-- --------------------------------------------------------
+
+--
+-- Структура для представления `view_category_stats`
+--
+DROP TABLE IF EXISTS `view_category_stats`;
+
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_category_stats`  AS SELECT `c`.`name_category` AS `name_category`, count(`s`.`id_suit`) AS `total_suits` FROM (`categories` `c` left join `suits` `s` on(`c`.`id_category` = `s`.`id_category`)) GROUP BY `c`.`id_category` ;
+
+-- --------------------------------------------------------
+
+--
+-- Структура для представления `view_registered_feedback`
+--
+DROP TABLE IF EXISTS `view_registered_feedback`;
+
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_registered_feedback`  AS SELECT `f`.`id_feedback` AS `id_feedback`, `u`.`login_user` AS `login_user`, `f`.`username` AS `username`, `f`.`email` AS `email`, `f`.`message_text` AS `message_text` FROM (`feedback` `f` join `users` `u` on(`f`.`id_user` = `u`.`id_user`)) ;
+
+-- --------------------------------------------------------
+
+--
+-- Структура для представления `view_rental_report`
+--
+DROP TABLE IF EXISTS `view_rental_report`;
+
+CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_rental_report`  AS SELECT `od`.`id_detail` AS `id_detail`, `u`.`login_user` AS `login_user`, `s`.`name_suit` AS `name_suit`, `od`.`start_date` AS `start_date`, `od`.`end_date` AS `end_date`, `s`.`price_rental` AS `price_rental` FROM (((`order_details` `od` join `orders` `o` on(`od`.`id_order` = `o`.`id_order`)) join `users` `u` on(`o`.`id_user` = `u`.`id_user`)) join `suits` `s` on(`od`.`id_suit` = `s`.`id_suit`)) ;
+
+--
+-- Индексы сохранённых таблиц
+--
+
+--
+-- Индексы таблицы `addresses`
+--
+ALTER TABLE `addresses`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_addresses_user_id` (`user_id`);
+
+--
+-- Индексы таблицы `categories`
+--
+ALTER TABLE `categories`
+  ADD PRIMARY KEY (`id_category`);
+
+--
+-- Индексы таблицы `favorites`
+--
+ALTER TABLE `favorites`
+  ADD PRIMARY KEY (`id_favorite`),
+  ADD UNIQUE KEY `uq_favorites_user_product` (`user_id`,`product_id`),
+  ADD KEY `idx_favorites_user_id` (`user_id`),
+  ADD KEY `idx_favorites_product_id` (`product_id`);
+
+--
+-- Индексы таблицы `feedback`
+--
+ALTER TABLE `feedback`
+  ADD PRIMARY KEY (`id_feedback`),
+  ADD KEY `id_user` (`id_user`);
+
+--
+-- Индексы таблицы `notifications`
+--
+ALTER TABLE `notifications`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_notifications_user_id` (`user_id`);
+
+--
+-- Индексы таблицы `orders`
+--
+ALTER TABLE `orders`
+  ADD PRIMARY KEY (`id_order`),
+  ADD KEY `id_user` (`id_user`);
+
+--
+-- Индексы таблицы `order_details`
+--
+ALTER TABLE `order_details`
+  ADD PRIMARY KEY (`id_detail`),
+  ADD KEY `id_order` (`id_order`),
+  ADD KEY `id_suit` (`id_suit`);
+
+--
+-- Индексы таблицы `suits`
+--
+ALTER TABLE `suits`
+  ADD PRIMARY KEY (`id_suit`),
+  ADD KEY `id_category` (`id_category`);
+
+--
+-- Индексы таблицы `suit_sizes`
+--
+ALTER TABLE `suit_sizes`
+  ADD PRIMARY KEY (`id_size`),
+  ADD KEY `id_suit` (`id_suit`);
+
+--
+-- Индексы таблицы `users`
+--
+ALTER TABLE `users`
+  ADD PRIMARY KEY (`id_user`),
+  ADD UNIQUE KEY `login_user` (`login_user`);
+
+--
+-- AUTO_INCREMENT для сохранённых таблиц
+--
+
+--
+-- AUTO_INCREMENT для таблицы `addresses`
+--
+ALTER TABLE `addresses`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT для таблицы `categories`
+--
+ALTER TABLE `categories`
+  MODIFY `id_category` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+
+--
+-- AUTO_INCREMENT для таблицы `favorites`
+--
+ALTER TABLE `favorites`
+  MODIFY `id_favorite` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
+-- AUTO_INCREMENT для таблицы `feedback`
+--
+ALTER TABLE `feedback`
+  MODIFY `id_feedback` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+
+--
+-- AUTO_INCREMENT для таблицы `notifications`
+--
+ALTER TABLE `notifications`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT для таблицы `orders`
+--
+ALTER TABLE `orders`
+  MODIFY `id_order` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+
+--
+-- AUTO_INCREMENT для таблицы `order_details`
+--
+ALTER TABLE `order_details`
+  MODIFY `id_detail` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+
+--
+-- AUTO_INCREMENT для таблицы `suits`
+--
+ALTER TABLE `suits`
+  MODIFY `id_suit` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+
+--
+-- AUTO_INCREMENT для таблицы `suit_sizes`
+--
+ALTER TABLE `suit_sizes`
+  MODIFY `id_size` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+
+--
+-- AUTO_INCREMENT для таблицы `users`
+--
+ALTER TABLE `users`
+  MODIFY `id_user` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+
+--
+-- Ограничения внешнего ключа сохраненных таблиц
+--
+
+--
+-- Ограничения внешнего ключа таблицы `addresses`
+--
+ALTER TABLE `addresses`
+  ADD CONSTRAINT `fk_addresses_user_existing` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Ограничения внешнего ключа таблицы `favorites`
+--
+ALTER TABLE `favorites`
+  ADD CONSTRAINT `fk_favorites_suit_existing` FOREIGN KEY (`product_id`) REFERENCES `suits` (`id_suit`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_favorites_user_existing` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Ограничения внешнего ключа таблицы `feedback`
+--
+ALTER TABLE `feedback`
+  ADD CONSTRAINT `feedback_ibfk_1` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+--
+-- Ограничения внешнего ключа таблицы `notifications`
+--
+ALTER TABLE `notifications`
+  ADD CONSTRAINT `fk_notifications_user_existing` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+--
+-- Ограничения внешнего ключа таблицы `orders`
+--
+ALTER TABLE `orders`
+  ADD CONSTRAINT `orders_ibfk_1` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Ограничения внешнего ключа таблицы `order_details`
+--
+ALTER TABLE `order_details`
+  ADD CONSTRAINT `order_details_ibfk_1` FOREIGN KEY (`id_order`) REFERENCES `orders` (`id_order`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `order_details_ibfk_2` FOREIGN KEY (`id_suit`) REFERENCES `suits` (`id_suit`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Ограничения внешнего ключа таблицы `suits`
+--
+ALTER TABLE `suits`
+  ADD CONSTRAINT `suits_ibfk_1` FOREIGN KEY (`id_category`) REFERENCES `categories` (`id_category`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Ограничения внешнего ключа таблицы `suit_sizes`
+--
+ALTER TABLE `suit_sizes`
+  ADD CONSTRAINT `suit_sizes_ibfk_1` FOREIGN KEY (`id_suit`) REFERENCES `suits` (`id_suit`) ON DELETE CASCADE ON UPDATE CASCADE;
+COMMIT;
+
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
+/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+
+
+
+Текст файла «favorites.php»
+Данный файл содержит код страницы избранных костюмов пользователя.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+require_auth();
+$products = [];
+$favoriteIds = [];
+
+try {
+    db_value('SELECT 1 FROM favorites LIMIT 1');
+    $user = current_user();
+    $rows = db_all('SELECT s.*, c.name_category
+        FROM favorites f
+        JOIN suits s ON s.id_suit = f.product_id
+        JOIN categories c ON c.id_category = s.id_category
+        WHERE f.user_id = :user_id
+        ORDER BY f.created_at DESC', [
+        'user_id' => (int) $user['id'],
+    ]);
+    $products = array_map('normalize_product', $rows);
+    $favoriteIds = array_map(static fn (array $product): int => (int) $product['id'], $products);
+} catch (Throwable) {
+    $products = [];
+}
+
+render_layout(__DIR__ . '/views/account/favorites.php', [
+    'pageTitle' => 'Избранное',
+    'bodyClass' => 'account-page',
+    'accountActive' => 'favorites',
+    'products' => $products,
+    'favoriteIds' => $favoriteIds,
+]);
+
+
+
+Текст файла «favorite-toggle.php»
+Данный файл содержит обработчик добавления и удаления костюма из избранного.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/init.php';
+
+require_auth();
+verify_csrf();
+
+$productId = (int) post_string('product_id', '0');
+$userId = (int) current_user()['id'];
+
+// См. комментарий в book.php: для демо-карточек каталога гарантируем наличие
+// товара в таблице suits, чтобы внешний ключ favorites.product_id не падал.
+ensure_suit_exists($productId);
+
+try {
+    $exists = db_one('SELECT id_favorite FROM favorites WHERE user_id = :user_id AND product_id = :product_id', [
+        'user_id' => $userId,
+        'product_id' => $productId,
+    ]);
+
+    if ($exists) {
+        db_execute('DELETE FROM favorites WHERE user_id = :user_id AND product_id = :product_id', [
+            'user_id' => $userId,
+            'product_id' => $productId,
+        ]);
+    } else {
+        db_execute('INSERT INTO favorites (user_id, product_id) VALUES (:user_id, :product_id)', [
+            'user_id' => $userId,
+            'product_id' => $productId,
+        ]);
+    }
+} catch (Throwable) {
+    flash_set('error', 'Не удалось обновить избранное.');
+}
+
+$back = (string) ($_SERVER['HTTP_REFERER'] ?? base_url('catalog.php'));
+header('Location: ' . $back);
+exit;
+
+
+
+Текст файла «forgot-password.php»
+Данный файл содержит код формы восстановления пароля.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/init.php';
+
+redirect('index.php?auth=forgot');
+
+
+
+Текст файла «handlers/forgot-handler.php»
+Данный файл содержит обработчик восстановления пароля.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../includes/init.php';
+
+header('Content-Type: application/json; charset=utf-8');
+
+function forgot_response(bool $success, array $payload = []): never
+{
+    echo json_encode(array_merge(['success' => $success], $payload), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (!is_post()) {
+    http_response_code(405);
+    forgot_response(false, ['message' => 'Метод не поддерживается.']);
+}
+
+if (!csrf_is_valid((string) ($_POST['_csrf_token'] ?? ''))) {
+    http_response_code(419);
+    forgot_response(false, ['message' => 'Обновите страницу и повторите запрос.']);
+}
+
+$email = post_string('email');
+
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    forgot_response(false, ['message' => 'Укажите корректный email.']);
+}
+
+try {
+    $exists = db_one('SELECT id_user FROM users WHERE login_user = :email LIMIT 1', ['email' => $email]);
+} catch (Throwable) {
+    forgot_response(false, ['message' => 'Не удалось подключиться к базе данных.']);
+}
+
+forgot_response(true, [
+    'message' => $exists
+        ? 'Инструкция по восстановлению отправлена на email.'
+        : 'Пользователь с таким email не найден.',
+]);
+
+
+
+Текст файла «handlers/login-handler.php»
+Данный файл содержит обработчик авторизации пользователя.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../includes/init.php';
+
+header('Content-Type: application/json; charset=utf-8');
+
+function auth_response(bool $success, array $payload = []): never
+{
+    echo json_encode(array_merge(['success' => $success], $payload), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (!is_post()) {
+    http_response_code(405);
+    auth_response(false, ['message' => 'Метод не поддерживается.']);
+}
+
+if (!csrf_is_valid((string) ($_POST['_csrf_token'] ?? ''))) {
+    http_response_code(419);
+    auth_response(false, ['message' => 'Обновите страницу и повторите вход.']);
+}
+
+$email = post_string('email');
+$password = (string) ($_POST['password'] ?? '');
+
+if ($email === '' || $password === '') {
+    auth_response(false, ['message' => 'Введите email и пароль.']);
+}
+
+try {
+    $user = db_one('SELECT * FROM users WHERE login_user = :email LIMIT 1', ['email' => $email]);
+} catch (Throwable) {
+    auth_response(false, ['message' => 'Не удалось подключиться к базе данных. Проверьте MySQL в XAMPP.']);
+}
+
+$storedPassword = (string) ($user['password_user'] ?? '');
+$passwordOk = $user && (
+    password_verify($password, $storedPassword)
+    || hash_equals($storedPassword, $password)
+);
+
+if (!$passwordOk) {
+    auth_response(false, ['message' => 'Неверный email или пароль.']);
+}
+
+if (!str_starts_with($storedPassword, '$2y$') && !str_starts_with($storedPassword, '$argon')) {
+    db_execute('UPDATE users SET password_user = :password WHERE id_user = :id', [
+        'password' => password_hash($password, PASSWORD_DEFAULT),
+        'id' => (int) $user['id_user'],
+    ]);
+}
+
+login_user($user);
+$normalized = normalize_user($user);
+$redirect = post_string('redirect', base_url('profile.php'));
+if ($redirect === '' || str_starts_with($redirect, 'http://') || str_starts_with($redirect, 'https://')) {
+    $redirect = base_url('profile.php');
+}
+
+auth_response(true, [
+    'redirect' => $normalized['role'] === 'admin' ? base_url('admin/index.php') : $redirect,
+]);
+
+
+
+Текст файла «handlers/register-handler.php»
+Данный файл содержит обработчик регистрации пользователя.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../includes/init.php';
+
+header('Content-Type: application/json; charset=utf-8');
+
+function register_response(bool $success, array $payload = []): never
+{
+    echo json_encode(array_merge(['success' => $success], $payload), JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (!is_post()) {
+    http_response_code(405);
+    register_response(false, ['message' => 'Метод не поддерживается.']);
+}
+
+if (!csrf_is_valid((string) ($_POST['_csrf_token'] ?? ''))) {
+    http_response_code(419);
+    register_response(false, ['message' => 'Обновите страницу и повторите регистрацию.']);
+}
+
+$firstName = post_string('first_name');
+$lastName = post_string('last_name');
+$email = post_string('email');
+$phone = post_string('phone');
+$password = (string) ($_POST['password'] ?? '');
+$passwordConfirm = (string) ($_POST['password_confirm'] ?? '');
+$errors = [];
+
+if ($firstName === '') {
+    $errors[] = 'Укажите имя.';
+}
+if ($lastName === '') {
+    $errors[] = 'Укажите фамилию.';
+}
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    $errors[] = 'Укажите корректный email.';
+}
+if ($phone === '') {
+    $errors[] = 'Укажите телефон.';
+}
+if (strlen($password) < 5) {
+    $errors[] = 'Пароль должен быть не короче 5 символов.';
+}
+if ($password !== $passwordConfirm) {
+    $errors[] = 'Пароли не совпадают.';
+}
+
+if ($errors) {
+    register_response(false, ['message' => implode(' ', $errors)]);
+}
+
+try {
+    if (db_one('SELECT id_user FROM users WHERE login_user = :email LIMIT 1', ['email' => $email])) {
+        register_response(false, ['message' => 'Пользователь с таким email уже существует.']);
+    }
+
+    db_execute('INSERT INTO users (first_name, last_name, login_user, phone, password_user, role_user) VALUES (:first_name, :last_name, :email, :phone, :password, :role)', [
+        'first_name' => $firstName,
+        'last_name' => $lastName,
+        'email' => $email,
+        'phone' => $phone,
+        'password' => password_hash($password, PASSWORD_DEFAULT),
+        'role' => 'Пользователь',
+    ]);
+
+    $user = db_one('SELECT * FROM users WHERE id_user = :id LIMIT 1', ['id' => db_insert_id()]);
+    login_user($user);
+} catch (Throwable) {
+    register_response(false, ['message' => 'Не удалось сохранить аккаунт. Проверьте подключение к MySQL.']);
+}
+
+register_response(true, ['redirect' => base_url('profile.php')]);
+
+
+
+Текст файла «includes/ai-widget.php»
+Данный файл содержит разметку виджета ИИ-консультанта.
+<button class="ai-chat-button" type="button" data-ai-chat-toggle aria-label="ИИ-консультант Royal Suit">ИИ</button>
+<section class="ai-chat" data-ai-chat-panel data-ai-chat-endpoint="<?= e(base_url('ai-chat.php')) ?>" aria-label="ИИ-консультант Royal Suit">
+    <div class="ai-chat__header">ИИ-консультант Royal Suit</div>
+    <div class="ai-chat__messages" data-ai-chat-messages>
+        <div class="ai-message">Здравствуйте. Помогу подобрать костюм под событие, размер и стиль.</div>
+    </div>
+    <form class="ai-chat__form" data-ai-chat-form>
+        <input type="text" data-ai-chat-input name="message" placeholder="Ваш вопрос" autocomplete="off">
+        <button type="submit">Спросить</button>
+    </form>
+</section>
+
+
+
+Текст файла «includes/auth.php»
+Данный файл содержит функции проверки авторизации пользователя и его роли.
+<?php
+declare(strict_types=1);
+
+function normalize_user(array $row): array
+{
+    $login = (string) ($row['login_user'] ?? $row['email'] ?? '');
+    $name = trim((string) ($row['first_name'] ?? ''));
+
+    if ($name === '' && $login !== '') {
+        $name = ucfirst((string) strtok($login, '@'));
+    }
+
+    $role = (string) ($row['role_user'] ?? $row['role'] ?? 'Пользователь');
+
+    return array_merge($row, [
+        'id' => (int) ($row['id_user'] ?? $row['id'] ?? 0),
+        'first_name' => $name,
+        'last_name' => (string) ($row['last_name'] ?? ''),
+        'email' => $login,
+        'phone' => (string) ($row['phone'] ?? ''),
+        'role' => in_array($role, ['Администратор', 'admin'], true) ? 'admin' : 'client',
+        'status' => 'active',
+    ]);
+}
+
+function current_user(): ?array
+{
+    static $user = false;
+
+    if ($user !== false) {
+        return $user;
+    }
+
+    if (empty($_SESSION['user_id'])) {
+        $user = null;
+        return null;
+    }
+
+    try {
+        $row = db_one('SELECT * FROM users WHERE id_user = :id LIMIT 1', [
+            'id' => (int) $_SESSION['user_id'],
+        ]);
+    } catch (Throwable) {
+        $row = null;
+    }
+
+    if (!$row) {
+        unset($_SESSION['user_id']);
+        $user = null;
+        return null;
+    }
+
+    $user = normalize_user($row);
+    return $user;
+}
+
+function is_authenticated(): bool
+{
+    return current_user() !== null;
+}
+
+function is_admin(): bool
+{
+    $user = current_user();
+
+    return $user !== null && $user['role'] === 'admin';
+}
+
+function login_user(array $user): void
+{
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = (int) ($user['id'] ?? $user['id_user'] ?? 0);
+}
+
+function logout_user(): void
+{
+    $_SESSION = [];
+
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+    }
+
+    session_destroy();
+}
+
+function require_auth(): void
+{
+    if (!is_authenticated()) {
+        flash_set('error', 'Войдите в аккаунт, чтобы продолжить.');
+        redirect('login.php');
+    }
+}
+
+function require_admin(): void
+{
+    require_auth();
+
+    if (!is_admin()) {
+        http_response_code(403);
+        exit('Access denied.');
+    }
+}
+
+
+
+Текст файла «includes/database.php»
+Данный файл содержит вспомогательные функции для выполнения SQL-запросов.
+<?php
+declare(strict_types=1);
+
+function db_all(string $sql, array $params = []): array
+{
+    $statement = get_pdo()->prepare($sql);
+    $statement->execute($params);
+
+    return $statement->fetchAll();
+}
+
+function db_one(string $sql, array $params = []): ?array
+{
+    $statement = get_pdo()->prepare($sql);
+    $statement->execute($params);
+    $row = $statement->fetch();
+
+    return $row === false ? null : $row;
+}
+
+function db_value(string $sql, array $params = []): mixed
+{
+    $statement = get_pdo()->prepare($sql);
+    $statement->execute($params);
+
+    return $statement->fetchColumn();
+}
+
+function db_execute(string $sql, array $params = []): bool
+{
+    $statement = get_pdo()->prepare($sql);
+
+    return $statement->execute($params);
+}
+
+function db_insert_id(): string
+{
+    return get_pdo()->lastInsertId();
+}
+
+
+
+Текст файла «includes/footer.php»
+Данный файл содержит нижнюю часть сайта.
+<?php
+declare(strict_types=1);
+
+$socialLinks = $socialLinks ?? [
+    ['title' => 'Telegram', 'url' => setting_value('social_telegram', '#')],
+    ['title' => 'VK', 'url' => setting_value('social_vk', '#')],
+    ['title' => 'Instagram', 'url' => setting_value('social_instagram', '#')],
+];
+?>
+<footer class="site-footer">
+    <div class="site-footer__inner">
+        <a class="site-footer__logo" href="<?= e(base_url('index.php')) ?>" aria-label="Royal Suit">
+            <img class="site-footer__logo-image" src="<?= e(asset('assets/images/logo/logo.png')) ?>" alt="Royal Suit">
+        </a>
+
+        <nav class="site-footer__socials" aria-label="Социальные сети">
+            <?php foreach ($socialLinks as $link): ?>
+                <a class="site-footer__social-link" href="<?= e($link['url']) ?>"><?= e($link['title']) ?></a>
+            <?php endforeach; ?>
+        </nav>
+    </div>
+</footer>
+
+
+
+Текст файла «includes/header.php»
+Данный файл содержит верхнюю часть сайта и навигационное меню.
+<?php
+declare(strict_types=1);
+
+$activePage = $activePage ?? '';
+$user = current_user();
+?>
+<header class="site-header">
+    <div class="site-header__inner">
+        <a class="site-header__logo" href="<?= e(base_url('index.php')) ?>" aria-label="Royal Suit">
+            <img class="site-header__logo-image" src="<?= e(asset('assets/images/logo/logo.png')) ?>" alt="Royal Suit">
+        </a>
+
+        <nav class="site-nav" aria-label="Основная навигация">
+            <a class="site-nav__link<?= nav_active('catalog', $activePage) ?>" href="<?= e(base_url('catalog.php')) ?>">Каталог</a>
+            <a class="site-nav__link<?= nav_active('rental', $activePage) ?>" href="<?= e(base_url('rental.php')) ?>">Условия аренды</a>
+            <a class="site-nav__link<?= nav_active('contacts', $activePage) ?>" href="<?= e(base_url('contacts.php')) ?>">Контакты</a>
+            <a class="site-nav__link<?= nav_active('about', $activePage) ?>" href="<?= e(base_url('about.php')) ?>">О компании</a>
+        </nav>
+
+        <div class="site-header__auth">
+            <?php if ($user): ?>
+                <a class="site-nav__link<?= nav_active('profile', $activePage) ?>" href="<?= e(base_url('profile.php')) ?>">Личный кабинет</a>
+            <?php else: ?>
+                <button class="site-nav__link site-nav__button site-login-button<?= nav_active('login', $activePage) ?>" type="button" data-auth-open="login">Войти</button>
+            <?php endif; ?>
+        </div>
+    </div>
+</header>
+
+
+
+Текст файла «includes/pdo.php»
+Данный файл содержит функцию создания подключения к базе данных с использованием PDO.
+<?php
+declare(strict_types=1);
+
+function get_pdo(): PDO
+{
+    static $pdo = null;
+
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    $config = require __DIR__ . '/../config/database.php';
+    $dsn = sprintf(
+        '%s:host=%s;port=%d;dbname=%s;charset=%s',
+        $config['driver'],
+        $config['host'],
+        $config['port'],
+        $config['database'],
+        $config['charset']
+    );
+
+    try {
+        $pdo = new PDO(
+            $dsn,
+            $config['username'],
+            $config['password'],
+            $config['options'] ?? []
+        );
+    } catch (PDOException $exception) {
+        error_log('Royal Suit database connection failed: ' . $exception->getMessage());
+        throw new RuntimeException(
+            'Не удалось подключиться к базе данных Royal Suit. Проверьте, что MySQL запущен в XAMPP на localhost:3308.',
+            0,
+            $exception
+        );
+    }
+
+    return $pdo;
+}
+
+
+
+Текст файла «index.php»
+Данный файл содержит код главной страницы веб-приложения Royal Suit.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+render_layout(__DIR__ . '/views/home.php', [
+    'pageTitle' => 'Royal Suit',
+    'metaDescription' => 'Royal Suit - премиальная аренда мужских, женских и карнавальных костюмов.',
+    'activePage' => 'home',
+    'bodyClass' => 'home-page',
+]);
+
+
+
+Текст файла «login.php»
+Данный файл содержит код формы авторизации пользователя.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/init.php';
+
+redirect('index.php?auth=login');
+
+
+
+Текст файла «logout.php»
+Данный файл содержит код выхода пользователя из системы.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/init.php';
+
+logout_user();
+redirect('index.php');
+
+
+
+Текст файла «order.php»
+Данный файл содержит код подробного просмотра заказа.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+require_auth();
+$user = current_user();
+$id = (int) get_string('id', '0');
+$order = db_one('SELECT
+        o.id_order AS id,
+        o.id_order AS order_number,
+        o.status_order AS status,
+        o.created_at,
+        od.start_date AS rent_start,
+        od.end_date AS rent_end,
+        s.id_suit AS product_id,
+        s.name_suit AS product_name_snapshot,
+        s.price_rental AS total,
+        s.price_rental AS price_snapshot,
+        s.image_suit,
+        ss.size_value AS size_label_snapshot
+    FROM orders o
+    LEFT JOIN order_details od ON od.id_order = o.id_order
+    LEFT JOIN suits s ON s.id_suit = od.id_suit
+    LEFT JOIN suit_sizes ss ON ss.id_suit = s.id_suit
+    WHERE o.id_order = :id AND o.id_user = :user_id
+    GROUP BY o.id_order, od.id_detail, s.id_suit
+    LIMIT 1', [
+    'id' => $id,
+    'user_id' => (int) $user['id'],
+]);
+
+if (!$order) {
+    http_response_code(404);
+    exit('Заказ не найден.');
+}
+
+$product = get_product((int) $order['product_id']);
+$order['image_path'] = $product['image_path'] ?? 'assets/images/logo/logo.png';
+$history = [];
+
+render_layout(__DIR__ . '/views/account/order.php', [
+    'pageTitle' => 'Заказ №' . $order['order_number'],
+    'bodyClass' => 'account-page',
+    'accountActive' => 'orders',
+    'order' => $order,
+    'history' => $history,
+]);
+
+
+
+Текст файла «orders.php»
+Данный файл содержит код страницы заказов пользователя.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+require_auth();
+$user = current_user();
+$filter = get_string('status', 'all');
+$where = 'o.id_user = :user_id';
+$params = ['user_id' => (int) $user['id']];
+
+if ($filter === 'active') {
+    $where .= ' AND o.status_order IN ("Новая", "Активный", "Выдан")';
+} elseif ($filter === 'completed') {
+    $where .= ' AND o.status_order IN ("Завершен", "Завершён", "Завершена")';
+} elseif ($filter === 'cancelled') {
+    $where .= ' AND o.status_order = "Отменен" OR o.status_order = "Отменена"';
+}
+
+$orders = db_all('SELECT
+        o.id_order AS id,
+        o.id_order AS order_number,
+        o.status_order AS status,
+        o.created_at,
+        od.start_date AS rent_start,
+        od.end_date AS rent_end,
+        s.id_suit,
+        s.name_suit AS product_name_snapshot,
+        s.price_rental AS total,
+        s.price_rental AS price_snapshot,
+        s.image_suit,
+        ss.size_value AS size_label_snapshot
+    FROM orders o
+    LEFT JOIN order_details od ON od.id_order = o.id_order
+    LEFT JOIN suits s ON s.id_suit = od.id_suit
+    LEFT JOIN suit_sizes ss ON ss.id_suit = s.id_suit
+    WHERE ' . $where . '
+    GROUP BY o.id_order, od.id_detail, s.id_suit
+    ORDER BY o.created_at DESC', $params);
+
+foreach ($orders as &$order) {
+    $order['image_path'] = suit_image_path(['image_suit' => $order['image_suit'] ?? '', 'id_category' => 0]);
+    if ($order['image_path'] === 'assets/images/logo/logo.png' && !empty($order['id_suit'])) {
+        $product = get_product((int) $order['id_suit']);
+        $order['image_path'] = $product['image_path'] ?? $order['image_path'];
+    }
+}
+unset($order);
+
+render_layout(__DIR__ . '/views/account/orders.php', [
+    'pageTitle' => 'Мои заказы',
+    'bodyClass' => 'account-page',
+    'accountActive' => 'orders',
+    'orders' => $orders,
+    'filter' => $filter,
+]);
+
+
+
+Текст файла «product.php»
+Данный файл содержит код страницы подробного просмотра костюма.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+$id = (int) get_string('id', '0');
+$product = get_product($id);
+
+if (!$product) {
+    http_response_code(404);
+    exit('Товар не найден.');
+}
+
+$features = get_product_features($id);
+$favoriteIds = get_user_favorite_ids();
+
+render_layout(__DIR__ . '/views/product.php', [
+    'pageTitle' => $product['name'] . ' - Royal Suit',
+    'activePage' => 'catalog',
+    'bodyClass' => 'catalog-page',
+    'product' => $product,
+    'features' => $features,
+    'favoriteIds' => $favoriteIds,
+]);
+
+
+
+Текст файла «profile.php»
+Данный файл содержит код страницы профиля пользователя.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+require_auth();
+$user = current_user();
+$errors = [];
+
+if (is_post()) {
+    verify_csrf();
+    $firstName = post_string('first_name');
+    $lastName = post_string('last_name');
+    $email = post_string('email');
+    $phone = post_string('phone');
+
+    if ($firstName === '') {
+        $errors[] = 'Укажите имя.';
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Укажите корректную почту.';
+    }
+
+    $existing = db_one('SELECT id_user FROM users WHERE login_user = :email AND id_user <> :id', [
+        'email' => $email,
+        'id' => (int) $user['id'],
+    ]);
+    if ($existing) {
+        $errors[] = 'Эта почта уже используется.';
+    }
+
+    if (!$errors) {
+        db_execute('UPDATE users SET first_name = :first_name, last_name = :last_name, login_user = :email, phone = :phone WHERE id_user = :id', [
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'email' => $email,
+            'phone' => $phone,
+            'id' => (int) $user['id'],
+        ]);
+        flash_set('success', 'Профиль сохранен.');
+        redirect('profile.php');
+    }
+}
+
+render_layout(__DIR__ . '/views/account/profile.php', [
+    'pageTitle' => 'Профиль',
+    'bodyClass' => 'account-page',
+    'accountActive' => 'profile',
+    'user' => $user,
+    'errors' => $errors,
+]);
+
+
+
+Текст файла «register.php»
+Данный файл содержит код формы регистрации пользователя.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/init.php';
+
+redirect('index.php?auth=register');
+
+
+
+Текст файла «rental.php»
+Данный файл содержит код страницы условий аренды костюмов.
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/layout.php';
+
+render_layout(__DIR__ . '/views/rental.php', [
+    'pageTitle' => 'Условия аренды',
+    'activePage' => 'rental',
+    'bodyClass' => 'public-page',
+]);
+
+

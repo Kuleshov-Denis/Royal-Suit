@@ -1,0 +1,18 @@
+:root {
+    --color-black: #0b0b0b;
+    --color-black-deep: #000000;
+    --color-white: #ffffff;
+    --color-cream: #f0e8dd;
+    --color-gold: #c69959;
+    --color-gold-light: #c8a25a;
+    --color-gray: #666666;
+    --color-line: #e0e0e0;
+
+    --font-base: "Montserrat", "Inter", Arial, sans-serif;
+    --font-heading: "Cormorant Garamond", Georgia, serif;
+
+    --container-width: 1320px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --transition-base: 180ms ease;
+}
